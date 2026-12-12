@@ -4,7 +4,10 @@ import hashlib
 from pathlib import Path
 
 from PyQt5.QtCore import QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, pyqtSignal
-from PyQt5.QtGui import QColor, QCursor, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
+from PyQt5.QtGui import (
+    QColor, QCursor, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient,
+    QTextLayout, QTextOption,
+)
 from PyQt5.QtWidgets import (
     QSizePolicy,
     QAbstractItemView,
@@ -61,6 +64,33 @@ def ms_text(ms: int) -> str:
     seconds = int(ms // 1000)
     m, s = divmod(seconds, 60)
     return f"{m}:{s:02d}"
+
+
+def _queue_lines(label: QLabel, text: str) -> str:
+    """Wrap at word boundaries, falling back to individual glyphs for long names."""
+    width = label.contentsRect().width() - 2
+    layout = QTextLayout(text, label.font())
+    options = QTextOption()
+    options.setWrapMode(QTextOption.WrapAtWordBoundaryOrAnywhere)
+    layout.setTextOption(options)
+    # Qt line offsets count UTF-16 units, including surrogate pairs in song names.
+    encoded = text.encode("utf-16-le")
+    rows = []
+    layout.beginLayout()
+    for _ in range(3):
+        line = layout.createLine()
+        if not line.isValid():
+            break
+        line.setLineWidth(width)
+        start = line.textStart() * 2
+        end = start + line.textLength() * 2
+        if len(rows) == 2:
+            rest = encoded[start:].decode("utf-16-le")
+            rows.append(label.fontMetrics().elidedText(rest, Qt.ElideRight, width))
+        else:
+            rows.append(encoded[start:end].decode("utf-16-le").rstrip())
+    layout.endLayout()
+    return "\n".join(rows)
 
 
 class AlbumArt(QWidget):
@@ -630,17 +660,17 @@ class MusicPage(QWidget):
         mid.addWidget(self.now_sub)
         status_row = QHBoxLayout()
         status_row.setSpacing(6)
-        self.status_label = QLabel("准备就绪")
+        self.status_label = ElidedLabel("准备就绪")
+        self.status_label.setMinimumWidth(48)
         self.status_label.setStyleSheet(f"font-size: 9px; color: {theme.FAINT};")
-        status_row.addWidget(self.status_label)
-        status_row.addStretch(1)
+        status_row.addWidget(self.status_label, 1)
         speed_label = QLabel("倍率")
         speed_label.setFixedWidth(28)
         speed_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         speed_label.setStyleSheet(f"font-size: 9px; color: {theme.FAINT};")
         status_row.addWidget(speed_label)
         self.speed_combo = QComboBox()
-        self.speed_combo.setFixedWidth(120)
+        self.speed_combo.setFixedWidth(76)
         self.speed_combo.setFixedHeight(26)
         self.speed_combo.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.speed_combo.setStyleSheet(
@@ -710,9 +740,12 @@ class MusicPage(QWidget):
             btn.clicked.connect(lambda _checked=False, m=mode_id: self._set_play_mode(m))
             self.mode_buttons[mode_id] = btn
             mode.addWidget(btn)
-        self.mode_text = ElidedLabel("顺序播放")
-        self.mode_text.setFixedWidth(106)
-        self.mode_text.setStyleSheet(f"font-size: 10px; color: {theme.MUTED};")
+        mode.addSpacing(5)
+        self.mode_text = QLabel()
+        self.mode_text.setTextFormat(Qt.PlainText)
+        self.mode_text.setFixedWidth(170)
+        self.mode_text.setStyleSheet(f"font-size: 11px; color: {theme.TEXT_SOFT};")
+        self.mode_text.ensurePolished()
         mode.addWidget(self.mode_text)
         mode.addStretch(1)
         right.addLayout(mode)
@@ -1009,6 +1042,18 @@ class MusicPage(QWidget):
         self.tabs.addTab(online_tab, "在线寻音")
         root.addWidget(self.tabs, 1)
 
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit_queue_label()
+
+    def _fit_queue_label(self) -> None:
+        # The portrait takes space until the main window switches to compact mode.
+        reserved = 370 if self._compact else 480
+        width = max(112, min(170, self.width() - reserved))
+        if self.mode_text.width() != width:
+            self.mode_text.setFixedWidth(width)
+            self._update_queue_label()
+
     def set_compact(self, compact: bool) -> None:
         compact = bool(compact)
         if compact == self._compact:
@@ -1018,8 +1063,7 @@ class MusicPage(QWidget):
             self.album.setVisible(not compact)
         if hasattr(self, "playlist_count"):
             self.playlist_count.setVisible(not compact)
-        if hasattr(self, "mode_text"):
-            self.mode_text.setVisible(not compact)
+        self._fit_queue_label()
         if hasattr(self, "playlist_combo"):
             self.playlist_combo.setMinimumWidth(118 if compact else 150)
 
@@ -1930,7 +1974,7 @@ class MusicPage(QWidget):
         elif self.engine.player.state() == self.engine.player.PausedState:
             self.status_label.setText("已暂停")
             self.status_label.setStyleSheet(f"font-size: 10px; color: {theme.MUTED};")
-        elif self.status_label.text() in ("正在播放", "已暂停"):
+        elif self.status_label.fullText() in ("正在播放", "已暂停"):
             self._on_loading(False, "")
         if not playing:
             self.progress.setEnabled(True)
@@ -2063,13 +2107,9 @@ class MusicPage(QWidget):
     def _update_queue_label(self) -> None:
         if not hasattr(self, "mode_text"):
             return
-        labels = {"sequence": "顺序播放", "shuffle": "随机播放", "single": "单曲循环"}
-        mode = labels.get(self.engine.play_mode, "顺序播放")
-        self.mode_text.setText(f"{mode} · {self._queue_display_name()}")
-        self.mode_text.setToolTip(
-            f"当前队列：{self._queue_display_name()}，共 {len(self.engine.queue)} 首；"
-            "播放模式作用于这个队列。"
-        )
+        text = f"{self.engine.play_mode_label()} · {self._queue_display_name()}"
+        self.mode_text.setText(_queue_lines(self.mode_text, text))
+        self.mode_text.setToolTip(f"{text}\n当前队列共 {len(self.engine.queue)} 首")
 
     def _current_row(self) -> int:
         index = self.tabs.currentIndex() if hasattr(self, "tabs") else 0
