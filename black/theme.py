@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 from PyQt5.QtCore import QByteArray, QPointF, QRectF, Qt
 from PyQt5.QtGui import (
@@ -10,7 +9,6 @@ from PyQt5.QtGui import (
     QFont,
     QFontDatabase,
     QIcon,
-    QLinearGradient,
     QPainter,
     QPainterPath,
     QPen,
@@ -166,6 +164,8 @@ def mix(c1: str | QColor, c2: str | QColor, t: float) -> QColor:
 
 
 def init_fonts() -> None:
+    if "Cinzel" in QFontDatabase().families():
+        return
     path = FONTS / "Cinzel.ttf"
     if path.exists():
         QFontDatabase.addApplicationFont(str(path))
@@ -501,7 +501,7 @@ QToolButton#CloseBtn:hover { background: rgba(216,115,115,85); }
 QToolButton#Play {
     background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #f6e5bb, stop:0.55 #d8bb7a, stop:1 #b59658);
     border: 1px solid #f8e8c2;
-    border-radius: 25px;
+    border-radius: 22px;
     color: #1c1810;
 }
 QToolButton#Play:hover {
@@ -585,6 +585,7 @@ QMenu {
 }
 QMenu::item { padding: 7px 26px 7px 12px; border-radius: 5px; }
 QMenu::item:selected { background: rgba(217,188,125,32); color: __GOLD_BRIGHT__; }
+QMenu::item:disabled { color: __MUTED__; }
 QMenu::separator { height: 1px; background: rgba(217,188,125,30); margin: 5px 8px; }
 QListWidget {
     background: transparent;
@@ -763,7 +764,6 @@ _HEX_MAP = {
 _RGBA_MAP = {
     (20, 31, 45, 190): (255, 250, 240, 235),
     (20, 31, 45, 215): (255, 250, 240, 238),
-    (18, 28, 40, 175): (255, 250, 240, 228),
     (27, 42, 59, 235): (255, 250, 240, 242),
     (13, 21, 31, 235): (248, 240, 226, 242),
     (24, 38, 53, 230): (255, 250, 240, 242),
@@ -867,6 +867,6 @@ install_qss_hook()
 def apply_theme(app: QApplication) -> None:
     init_fonts()
     app.setFont(font(13, SANS))
-    app.setStyleSheet(stylesheet())
-    app.setStyle("Fusion")
+    if app.style().objectName().lower() != "fusion":
+        app.setStyle("Fusion")
     app.setStyleSheet(stylesheet())

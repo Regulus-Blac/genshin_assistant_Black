@@ -1,7 +1,6 @@
 """Genshin-like study levels: time and consistency both matter."""
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 
 # Cumulative hours required for each level.  The first thirty levels are the

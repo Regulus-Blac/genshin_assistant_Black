@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
 
-from PyQt5.QtCore import QSize, Qt, QThread, QUrl
+from PyQt5.QtCore import QSize, Qt, QUrl
 from PyQt5.QtGui import QDesktopServices, QIcon
 from PyQt5.QtWidgets import (
     QButtonGroup,
@@ -28,7 +27,7 @@ from ..dialogs import GenshinDialog
 from ..paths import MUSIC
 from ..voices import VOICE_DIR, VoiceBank
 from ..whispers import RANDOM_CHOICE, WHISPER_AVATARS, get_whisper_avatar
-from ..widgets import IconButton, ToggleSwitch
+from ..widgets import ToggleSwitch
 
 
 class SettingsDialog(GenshinDialog):

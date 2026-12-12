@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 import hashlib
-import math
 from pathlib import Path
 
-from PyQt5.QtCore import QPointF, QRectF, QSize, Qt, QThread, QTimer, pyqtSignal
-from PyQt5.QtGui import QColor, QCursor, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
+from PyQt5.QtCore import QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, pyqtSignal
+from PyQt5.QtGui import QColor, QCursor, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
 from PyQt5.QtWidgets import (
     QSizePolicy,
     QAbstractItemView,
@@ -21,6 +20,7 @@ from PyQt5.QtWidgets import (
     QPushButton,
     QSlider,
     QStyle,
+    QStyledItemDelegate,
     QTabWidget,
     QToolButton,
     QVBoxLayout,
@@ -31,7 +31,7 @@ from .. import theme
 from ..dialogs import ConfirmDialog, GenshinDialog, InputDialog, NoticeDialog
 from ..music_service import MusicEngine, Playable, SearchThread, Track, save_track_to_folder, scan_folder
 from ..stage import ElidedLabel
-from ..widgets import Divider, IconButton, ProgressBar
+from ..widgets import IconButton
 from .music_import import MusicImportDialog
 
 _ORPHAN_SEARCHES: list[SearchThread] = []
@@ -68,6 +68,7 @@ class AlbumArt(QWidget):
         super().__init__(parent)
         self.setFixedSize(96, 96)
         self._title = "Black"
+        self._colors = self._palette()
         self._playing = False
         self._angle = 0.0
         self._timer = QTimer(self)
@@ -75,13 +76,14 @@ class AlbumArt(QWidget):
         self._timer.timeout.connect(self._tick)
 
     def set_track(self, title: str, playing: bool) -> None:
-        self._title = title or "Black"
+        if title != self._title:
+            self._title = title or "Black"
+            self._colors = self._palette()
         self.set_playing(playing)
-        self.update()
 
     def set_playing(self, playing: bool) -> None:
         self._playing = playing
-        if playing and not self._timer.isActive():
+        if playing and self.isVisible() and not self._timer.isActive():
             self._timer.start()
         elif not playing:
             self._timer.stop()
@@ -92,8 +94,16 @@ class AlbumArt(QWidget):
         self._timer.stop()
 
     def resume_animation(self) -> None:
-        if self._playing and not self._timer.isActive():
+        if self._playing and self.isVisible() and not self._timer.isActive():
             self._timer.start()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.resume_animation()
+
+    def hideEvent(self, event) -> None:
+        self.pause_animation()
+        super().hideEvent(event)
 
     def _tick(self) -> None:
         self._angle = (self._angle + 0.6) % 360
@@ -118,7 +128,7 @@ class AlbumArt(QWidget):
         path = QPainterPath()
         path.addRoundedRect(rect, 13, 13)
         p.setClipPath(path)
-        dark, bright = self._palette()
+        dark, bright = self._colors
         grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
         grad.setColorAt(0, dark)
         grad.setColorAt(0.7, theme.mix(dark, "#0a1019", 0.45))
@@ -134,6 +144,8 @@ class AlbumArt(QWidget):
         for i in range(4, 0, -1):
             p.setPen(QPen(QColor(bright.red(), bright.green(), bright.blue(), 20 + i * 10), 0.9))
             p.drawEllipse(QPointF(0, 0), 18 + i * 8, 18 + i * 8)
+        theme.draw_star(p, QPointF(34, 0), 4, bright)
+        theme.draw_star(p, QPointF(-26, 0), 2, QColor("#fae5b6"))
         p.restore()
 
         # central sigil
@@ -158,53 +170,96 @@ class AlbumArt(QWidget):
         p.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 13, 13)
 
 
-class TrackRow(QWidget):
-    def __init__(
-        self,
-        title: str,
-        subtitle: str,
-        badge: str,
-        badge_color: str = theme.GOLD_SOFT,
-        meta: str = "",
-        parent: QWidget | None = None,
-        *,
-        show_handle: bool = False,
-    ) -> None:
-        super().__init__(parent)
-        self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
-        self.setFixedHeight(48)
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(6, 4, 8, 4)
-        lay.setSpacing(9)
-        if show_handle:
-            handle = QLabel("⋮⋮")
-            handle.setToolTip("拖动调整顺序")
-            handle.setStyleSheet(f"font-size: 14px; color: {theme.GOLD_SOFT}; letter-spacing: -2px;")
-            handle.setFixedWidth(17)
-            lay.addWidget(handle, 0, Qt.AlignVCenter)
-        note = QLabel()
-        note.setPixmap(theme.icon("music", badge_color, 15).pixmap(15, 15))
-        note.setFixedWidth(18)
-        lay.addWidget(note, 0, Qt.AlignVCenter)
-        col = QVBoxLayout()
-        col.setSpacing(0)
-        self.title = ElidedLabel(title)
-        self.title.setStyleSheet(f"font-size: 12px; color: {theme.TEXT};")
-        self.sub = ElidedLabel(subtitle)
-        self.sub.setStyleSheet(f"font-size: 9px; color: {theme.MUTED};")
-        col.addWidget(self.title)
-        col.addWidget(self.sub)
-        lay.addLayout(col, 1)
-        if meta:
-            m = QLabel(meta)
-            m.setStyleSheet(f"font-size: 9px; color: {theme.FAINT};")
-            lay.addWidget(m, 0, Qt.AlignVCenter)
-        chip = QLabel(badge)
-        chip.setStyleSheet(
-            f"font-size: 8px; color: {badge_color}; background: rgba(217,188,125,10); "
-            "border: 1px solid rgba(217,188,125,28); border-radius: 7px; padding: 2px 5px;"
-        )
-        lay.addWidget(chip, 0, Qt.AlignVCenter)
+class TrackDelegate(QStyledItemDelegate):
+    """Draw only visible tracks. Playback and the user's selection are independent."""
+
+    KeyRole = Qt.UserRole + 1
+    DetailsRole = Qt.UserRole + 2
+
+    def __init__(self, view: QListWidget) -> None:
+        super().__init__(view)
+        self.current_key = ""
+        self.playing = False
+        view.setMouseTracking(True)
+        view.setUniformItemSizes(True)
+        view.setItemDelegate(self)
+
+    @classmethod
+    def prepare(cls, item, key, title, subtitle, badge, color, meta, handle=False):
+        item.setData(cls.KeyRole, key)
+        item.setData(cls.DetailsRole, (title, subtitle, badge, color, meta, handle))
+        item.setData(Qt.AccessibleTextRole, title)
+        item.setToolTip(f"{title}\n{subtitle}")
+        item.setSizeHint(QSize(10, 50))
+
+    def paint(self, painter, option, index):
+        details = index.data(self.DetailsRole)
+        if not details:  # Native check boxes in batch removal mode.
+            super().paint(painter, option, index)
+            return
+        title, subtitle, badge, color, meta, handle = details
+        current = index.data(self.KeyRole) == self.current_key
+        selected = bool(option.state & QStyle.State_Selected)
+        hover = bool(option.state & QStyle.State_MouseOver)
+        r = option.rect.adjusted(2, 1, -2, -1)
+        painter.save()
+        painter.setClipRect(r)
+        painter.setRenderHint(QPainter.Antialiasing)
+        accent = theme.GOLD_SOFT if theme.is_light() else theme.GOLD_BRIGHT
+        if current or selected or hover:
+            fill = theme.GOLD if current else theme.TEAL if selected else theme.TEXT
+            painter.setBrush(theme.qcolor(fill, 47 if current else 26 if selected else 14))
+            painter.setPen(theme.qcolor(theme.TEAL if selected else theme.GOLD, 115 if current or selected else 0))
+            painter.drawRoundedRect(r, 8, 8)
+        if current:
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(accent))
+            painter.drawRoundedRect(r.left() + 1, r.top() + 9, 4, r.height() - 18, 2, 2)
+
+        x = r.left() + 12
+        y = r.center().y()
+        if handle:
+            painter.setPen(QColor(theme.MUTED))
+            painter.drawText(QRect(x, y - 10, 18, 20), Qt.AlignCenter, "⋮⋮")
+            x += 22
+        icon = ("play" if self.playing else "pause") if current else "music"
+        theme.icon(icon, accent if current else color, 16).paint(painter, x, y - 8, 16, 16)
+        x += 26
+        right = r.right() - 10
+        painter.setFont(theme.font(10, weight=63))
+        if current:
+            badge = "播放中" if self.playing else "已暂停"
+            color = accent
+        width = painter.fontMetrics().horizontalAdvance(badge) + 16
+        if right - x > width + 45:
+            chip = QRect(right - width, y - 10, width, 20)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(color) if current else theme.qcolor(color, 23))
+            painter.drawRoundedRect(chip, 7, 7)
+            painter.setPen(QColor(theme.PANEL if current else color))
+            painter.drawText(chip, Qt.AlignCenter, badge)
+            right = chip.left() - 10
+        if meta and right - x > 230:
+            painter.setPen(QColor(theme.MUTED))
+            painter.drawText(QRect(right - 88, y - 10, 88, 20), Qt.AlignRight | Qt.AlignVCenter, meta)
+            right -= painter.fontMetrics().horizontalAdvance(meta) + 12
+        width = max(0, right - x)
+        for text, top, size, ink in (
+            (title, y - 19, 13, accent if current else theme.TEXT),
+            (subtitle, y + 1, 10, theme.MUTED),
+        ):
+            painter.setFont(theme.font(size, weight=63 if current else 50))
+            painter.setPen(QColor(ink))
+            text = painter.fontMetrics().elidedText(text, Qt.ElideRight, width)
+            painter.drawText(QRect(x, top, width, 19), Qt.AlignLeft | Qt.AlignVCenter, text)
+        painter.restore()
+
+
+def _file_size(path: Path) -> str:
+    try:
+        return f"{path.stat().st_size / 1024**2:.1f} MB"
+    except OSError:
+        return "文件缺失"
 
 
 class SeekSlider(QSlider):
@@ -495,19 +550,27 @@ class MusicPage(QWidget):
         self._queue_source: tuple = ("local",)
         self.engine.set_play_mode(str(self.store.settings.get("music_mode", "sequence")))
         self._build()
+        self._track_views = (self.playlist_list, self.local_list, self.online_list)
+        for view in self._track_views:
+            TrackDelegate(view)
         self.engine.state_changed.connect(self._on_state)
         self.engine.track_changed.connect(self._on_track)
         self.engine.position_changed.connect(self._on_position)
         self.engine.loading_changed.connect(self._on_loading)
         self.engine.error_occurred.connect(self._on_error)
         self.engine.queue_changed.connect(self._on_queue_changed)
-        self.engine.mode_changed.connect(lambda _mode: self._update_mode_buttons())
-        self.engine.set_volume(int(self.store.settings.get("music_volume", 42) or 42))
+        self.engine.mode_changed.connect(self._update_mode_buttons)
+        self.engine.set_volume(int(self.store.settings.get("music_volume", 42)))
         self.engine.set_playback_rate(float(self.store.settings.get("music_rate", 1.0) or 1.0))
         self.volume_slider.setValue(self.engine.volume)
         self.load_local(initial=True)
         self._refresh_playlists()
         self._on_tab_changed(self.tabs.currentIndex())
+        item = self.engine.current_playable()
+        if item:
+            playing = self.engine.is_playing()
+            self._on_track(item.title, item.subtitle, "online" if item.track else "local", playing)
+            self._on_state(playing)
 
     def _build(self) -> None:
         root = QVBoxLayout(self)
@@ -647,8 +710,9 @@ class MusicPage(QWidget):
             btn.clicked.connect(lambda _checked=False, m=mode_id: self._set_play_mode(m))
             self.mode_buttons[mode_id] = btn
             mode.addWidget(btn)
-        self.mode_text = QLabel("顺序播放")
-        self.mode_text.setStyleSheet(f"font-size: 8px; color: {theme.MUTED};")
+        self.mode_text = ElidedLabel("顺序播放")
+        self.mode_text.setFixedWidth(106)
+        self.mode_text.setStyleSheet(f"font-size: 10px; color: {theme.MUTED};")
         mode.addWidget(self.mode_text)
         mode.addStretch(1)
         right.addLayout(mode)
@@ -967,7 +1031,11 @@ class MusicPage(QWidget):
         btn.setFixedSize(24, 24)
         btn.setCursor(Qt.PointingHandCursor)
         btn.setToolTip(tip)
-        btn.setStyleSheet("QToolButton { border-radius: 6px; } QToolButton:hover { background: rgba(217,188,125,25); }")
+        btn.setStyleSheet(
+            "QToolButton { border-radius: 6px; padding: 0; }"
+            "QToolButton:hover { background: rgba(217,188,125,25); }"
+            f"QToolButton:checked {{ background: {theme.TEAL}; }}"
+        )
         return btn
 
     # ------------------------------------------------------------------ playlists / modes
@@ -990,7 +1058,7 @@ class MusicPage(QWidget):
             btn.setChecked(active)
             btn.setIcon(theme.icon(
                 {"sequence": "order", "shuffle": "shuffle", "single": "repeat-one"}[mode],
-                theme.GOLD if active else theme.MUTED,
+                theme.INK if active else theme.MUTED,
                 13,
             ))
             btn.setToolTip(labels[mode] + (" · 当前" if active else ""))
@@ -1117,7 +1185,7 @@ class MusicPage(QWidget):
         ]
         path = str(entry.get("path", ""))
         if path:
-            bits.append(Path(path).stem)
+            bits.append(Path(path).name)
             bits.append(Path(path).parent.name)
         return " ".join(bits).casefold()
 
@@ -1171,13 +1239,14 @@ class MusicPage(QWidget):
                 subtitle = "本地曲库"
                 badge = path.suffix.lstrip(".").upper() or "LOCAL"
                 color = theme.GOLD_SOFT
-                meta = f"{path.stat().st_size/1024/1024:.1f} MB" if path.exists() else "文件缺失"
+                meta = _file_size(path)
             else:
                 track = entry.get("track") or {}
                 subtitle = str(entry.get("subtitle") or f"{track.get('artist', '在线音源')} · 在线")
                 badge = "网易" if track.get("source") == "netease" else "试听"
                 color = theme.GREEN if track.get("source") == "netease" else theme.TEAL
                 meta = "ONLINE"
+            key = self.store.playlist_entry_key(entry)
             item.setData(Qt.UserRole, entry)
             item.setSizeHint(QSize(10, 50))
             if mode == "remove":
@@ -1186,18 +1255,10 @@ class MusicPage(QWidget):
                 item.setCheckState(Qt.Unchecked)
                 self.playlist_list.addItem(item)
             else:
-                row = TrackRow(
-                    title,
-                    subtitle,
-                    badge,
-                    badge_color=color,
-                    meta=meta,
-                    show_handle=mode == "sort",
-                )
+                TrackDelegate.prepare(item, key, title, subtitle, badge, color, meta, mode == "sort")
                 if mode == "sort":
                     item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsDragEnabled | Qt.ItemIsDropEnabled)
                 self.playlist_list.addItem(item)
-                self.playlist_list.setItemWidget(item, row)
         self.playlist_list.blockSignals(False)
         self._playlist_entries = entries
         has_tracks = bool(entries)
@@ -1314,7 +1375,7 @@ class MusicPage(QWidget):
         kind = str(entry.get("kind", "local"))
         if kind == "local":
             path = Path(str(entry.get("path", "")))
-            if not path.exists():
+            if not path.is_file():
                 return None
             return Playable(
                 title=str(entry.get("title") or path.stem),
@@ -1341,14 +1402,17 @@ class MusicPage(QWidget):
             duration=track.duration,
         )
 
-    def _playlist_playables(self) -> list[Playable]:
-        """Playable queue for the visible playlist rows (search results included)."""
-        items: list[Playable] = []
-        for entry in self._playlist_entries or self._playlist_filtered_entries():
+    def _playlist_queue(self, row: int) -> tuple[list[Playable], int]:
+        """Map a visible row into the queue even if earlier files are missing."""
+        items = []
+        index = -1
+        for i, entry in enumerate(self._playlist_entries):
             item = self._playable_from_entry(entry)
             if item:
+                if i == row:
+                    index = len(items)
                 items.append(item)
-        return items
+        return items, index
 
     def _local_playables(self) -> list[Playable]:
         return [
@@ -1361,8 +1425,8 @@ class MusicPage(QWidget):
 
     def _play_playlist_item(self, item: QListWidgetItem) -> None:
         row = self.playlist_list.row(item)
-        items = self._playlist_playables()
-        if 0 <= row < len(items):
+        items, row = self._playlist_queue(row)
+        if row >= 0:
             self._queue_source = self._playlist_source()
             self.engine.play_queue(items, row)
             self._update_queue_label()
@@ -1504,12 +1568,23 @@ class MusicPage(QWidget):
         elif action == remove:
             self._remove_playlist_item()
 
+    def _playlist_index(self, item: QListWidgetItem) -> int:
+        """A filtered row number need not be its position in the stored playlist."""
+        playlist = self._selected_playlist()
+        if playlist and not playlist.get("builtin"):
+            try:
+                return playlist["tracks"].index(item.data(Qt.UserRole))
+            except ValueError:
+                pass
+        return -1
+
     def _remove_playlist_item(self) -> None:
         item = self.playlist_list.currentItem()
-        if not item or not self._selected_playlist() or self._selected_playlist().get("builtin"):
+        if not item:
             return
         row = self.playlist_list.row(item)
-        self.store.remove_from_playlist(self._current_playlist_id, row)
+        if not self.store.remove_from_playlist(self._current_playlist_id, self._playlist_index(item)):
+            return
         self._refresh_playlist_tracks()
         if self.playlist_list.count():
             self.playlist_list.setCurrentRow(min(row, self.playlist_list.count() - 1))
@@ -1559,7 +1634,12 @@ class MusicPage(QWidget):
         if not item:
             return
         row = self.playlist_list.row(item)
-        if self.store.move_playlist_track(self._current_playlist_id, row, delta):
+        other = self.playlist_list.item(row + delta)
+        if other is None:
+            return
+        source = self._playlist_index(item)
+        target = self._playlist_index(other)
+        if self.store.move_playlist_track(self._current_playlist_id, source, target - source):
             self._refresh_playlist_tracks()
             self.playlist_list.setCurrentRow(row + delta)
 
@@ -1582,7 +1662,7 @@ class MusicPage(QWidget):
         if not chosen:
             return
         target_id = str(chosen.data() or "")
-        row = self.playlist_list.row(item)
+        row = self._playlist_index(item)
         if self.store.move_track_between_playlists(self._current_playlist_id, target_id, row):
             self._refresh_playlist_tracks()
             self.playlist_combo.setCurrentIndex(self.playlist_combo.findData(target_id))
@@ -1608,7 +1688,7 @@ class MusicPage(QWidget):
             self.now_title.setText(paths[0].stem)
             self.now_sub.setText("本地曲库 · 双击曲目开始播放")
             self.album.set_track(paths[0].stem, False)
-        if paths and initial and self.store.settings.get("auto_play_bgm"):
+        if paths and initial and not self.engine.current_playable() and self.store.settings.get("auto_play_bgm"):
             self._queue_source = ("local",)
             self.engine.play_queue(self._local_playables(), 0)
             self._update_queue_label()
@@ -1616,7 +1696,7 @@ class MusicPage(QWidget):
 
     @staticmethod
     def _path_search_text(path: Path) -> str:
-        return f"{path.stem} {path.parent.name} {path.suffix}".casefold()
+        return f"{path.name} {path.parent.name}".casefold()
 
     def _local_filtered_paths(self) -> list[Path]:
         query = ""
@@ -1639,19 +1719,13 @@ class MusicPage(QWidget):
             item = QListWidgetItem()
             item.setData(Qt.UserRole, str(p))
             subtitle = "Black 原声 · 环境乐" if "assets" in str(p).lower() else str(p.parent.name)
-            row = TrackRow(
-                p.stem,
-                subtitle,
-                p.suffix.lstrip(".").upper(),
-                badge_color=theme.TEAL,
-                meta=f"{p.stat().st_size/1024/1024:.1f} MB" if p.exists() else "",
-                show_handle=sorting,
+            TrackDelegate.prepare(
+                item, f"local:{p}", p.stem, subtitle, p.suffix.lstrip(".").upper(),
+                theme.TEAL, _file_size(p), sorting,
             )
-            item.setSizeHint(QSize(10, 50))
             if sorting:
                 item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsDragEnabled | Qt.ItemIsDropEnabled)
             self.local_list.addItem(item)
-            self.local_list.setItemWidget(item, row)
         self.local_list.blockSignals(False)
         self.local_list.setDragDropMode(
             QAbstractItemView.InternalMove if sorting else QAbstractItemView.NoDragDrop
@@ -1758,11 +1832,11 @@ class MusicPage(QWidget):
         self.search_btn.setEnabled(False)
         self.search_btn.setText("寻音中…")
         self.search_status.setText("正在连接提瓦特之外的音源，请稍等…")
+        self._online_tracks.clear()
         self.online_list.clear()
         thread = SearchThread(query, self)
         thread.ok.connect(self._on_search_ok)
         thread.failed.connect(self._on_search_failed)
-        thread.finished.connect(lambda: self._set_searching(False))
         self._search_thread = thread
         thread.start()
 
@@ -1776,18 +1850,13 @@ class MusicPage(QWidget):
         for t in self._online_tracks:
             item = QListWidgetItem()
             item.setData(Qt.UserRole, t.key)
-            item.setSizeHint(QSize(10, 50))
-            badge = "网易云" if t.source == "netease" else "iTunes 试听"
-            color = "#8fd0a0" if t.source == "netease" else "#85bfe0"
-            row = TrackRow(
-                t.title,
-                t.subtitle,
-                badge,
-                badge_color=color,
-                meta=ms_text(t.duration * 1000) if t.duration else "",
+            netease = t.source == "netease"
+            TrackDelegate.prepare(
+                item, f"online:{t.key}", t.title, t.subtitle,
+                "网易云" if netease else "iTunes 试听", theme.GREEN if netease else theme.HYDRO,
+                ms_text(t.duration * 1000) if t.duration else "",
             )
             self.online_list.addItem(item)
-            self.online_list.setItemWidget(item, row)
         count = len(tracks)
         self.search_status.setText(f"找到 {count} 首。双击播放；在线曲目会在首次播放时缓存。")
         self._set_searching(False)
@@ -1809,7 +1878,6 @@ class MusicPage(QWidget):
         ]
         self._queue_source = ("online", self.search_edit.text().strip())
         self.engine.play_queue(items, index)
-        self._online_selection = index
         self._update_queue_label()
 
     def _selected_online_track(self) -> Track | None:
@@ -1852,8 +1920,18 @@ class MusicPage(QWidget):
 
     # ------------------------------------------------------------------ engine events
     def _on_state(self, playing: bool) -> None:
+        self._sync_playback()
         self.play_btn.setIcon(theme.icon("pause" if playing else "play", "#1c1810", 17))
         self.album.set_playing(playing)
+        self.play_btn.setToolTip("暂停" if playing else "播放")
+        if playing:
+            self.status_label.setText("正在播放")
+            self.status_label.setStyleSheet(f"font-size: 10px; color: {theme.TEAL};")
+        elif self.engine.player.state() == self.engine.player.PausedState:
+            self.status_label.setText("已暂停")
+            self.status_label.setStyleSheet(f"font-size: 10px; color: {theme.MUTED};")
+        elif self.status_label.text() in ("正在播放", "已暂停"):
+            self._on_loading(False, "")
         if not playing:
             self.progress.setEnabled(True)
 
@@ -1866,7 +1944,14 @@ class MusicPage(QWidget):
         else:
             self.cache_hint.setText("")
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._on_position(self.engine.player.position(), self.engine.player.duration())
+        self._reveal_current()
+
     def _on_position(self, pos: int, duration: int) -> None:
+        if not self.isVisible():
+            return
         self.time_total.setText(ms_text(duration))
         if not self._seeking:
             self.time_now.setText(ms_text(pos))
@@ -1906,26 +1991,33 @@ class MusicPage(QWidget):
 
     def _on_queue_changed(self) -> None:
         self._update_queue_label()
+        self._sync_playback()
+
+    def _sync_playback(self) -> None:
         item = self.engine.current_playable()
-        if not item:
+        playing = self.engine.is_playing()
+        paused = self.engine.player.state() == self.engine.player.PausedState
+        key = item.key if item and (playing or paused) else ""
+        for view in self._track_views:
+            delegate = view.itemDelegate()
+            if (delegate.current_key, delegate.playing) == (key, playing):
+                continue
+            changed = delegate.current_key != key
+            delegate.current_key = key
+            delegate.playing = playing
+            view.viewport().update()
+            if changed and key and view.isVisible():
+                self._reveal_current()
+
+    def _reveal_current(self) -> None:
+        view = self._track_views[self.tabs.currentIndex()]
+        key = view.itemDelegate().current_key
+        if not key or not view.count() or not self._queue_matches_tab():
             return
-        if item.track:
-            # selected online row, if it is in current results
-            for i in range(self.online_list.count()):
-                list_item = self.online_list.item(i)
-                if list_item.data(Qt.UserRole) == item.track.key:
-                    self.online_list.blockSignals(True)
-                    self.online_list.setCurrentItem(list_item)
-                    self.online_list.blockSignals(False)
-                    break
-        else:
-            for i in range(self.local_list.count()):
-                list_item = self.local_list.item(i)
-                if list_item.data(Qt.UserRole) == str(item.path):
-                    self.local_list.blockSignals(True)
-                    self.local_list.setCurrentItem(list_item)
-                    self.local_list.blockSignals(False)
-                    break
+        model = view.model()
+        matches = model.match(model.index(0, 0), TrackDelegate.KeyRole, key, 1, Qt.MatchExactly)
+        if matches:
+            view.scrollTo(matches[0])
 
     # ------------------------------------------------------------------ volume/modes
     def _on_volume(self, value: int) -> None:
@@ -1993,7 +2085,7 @@ class MusicPage(QWidget):
             index = self._current_row()
         tab = self.tabs.currentIndex() if hasattr(self, "tabs") else 0
         if tab == 0 and self._selected_playlist() is not None:
-            items = self._playlist_playables()
+            items, index = self._playlist_queue(index)
             source = self._playlist_source()
         elif tab == 0 or tab == 1:
             items = self._local_playables()
@@ -2010,8 +2102,8 @@ class MusicPage(QWidget):
     def _on_tab_changed(self, index: int) -> None:
         if hasattr(self, "playlist_bar"):
             self.playlist_bar.setVisible(index == 0)
-        if index == 2:
-            self._update_queue_label()
+        if hasattr(self, "_track_views"):
+            self._reveal_current()
         self._update_mode_buttons()
 
     def previous_track(self) -> None:

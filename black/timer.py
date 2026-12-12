@@ -104,7 +104,7 @@ class TimerEngine(QObject):
         self.tick.emit()
 
     def shutdown(self) -> dict | None:
+        self._timer.stop()
         if not self.store.actives():
-            self._timer.stop()
             return None
         return self.pause_all()

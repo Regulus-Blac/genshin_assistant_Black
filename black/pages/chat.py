@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from PyQt5.QtCore import QEvent, QSize, Qt, QTimer, pyqtSignal
+from PyQt5.QtCore import QSize, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QKeyEvent
 from PyQt5.QtWidgets import (
     QFrame,
@@ -17,9 +17,9 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from .. import ai, content, theme
+from .. import ai, theme
 from ..dialogs import ConfirmDialog
-from ..widgets import Avatar, IconButton
+from ..widgets import Avatar
 
 _ORPHAN_WORKERS: list[ai.ChatWorker] = []
 
@@ -33,7 +33,7 @@ class ChatInput(QPlainTextEdit):
         self.setFixedHeight(62)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.setStyleSheet(
-            f"QPlainTextEdit {{ background: rgba(8,14,21,185); border: 1px solid rgba(217,188,125,38); "
+            "QPlainTextEdit { background: rgba(8,14,21,185); border: 1px solid rgba(217,188,125,38); "
             "border-radius: 10px; padding: 9px 10px; font-size: 12px; color: #eee7da; } "
             "QPlainTextEdit:focus { border-color: rgba(217,188,125,120); }"
         )
@@ -223,7 +223,7 @@ class ChatPage(QWidget):
             btn = QPushButton(text)
             btn.setCursor(Qt.PointingHandCursor)
             btn.setStyleSheet(
-                f"QPushButton {{ background: rgba(255,255,255,5); border: 1px solid rgba(217,188,125,30); "
+                "QPushButton { background: rgba(255,255,255,5); border: 1px solid rgba(217,188,125,30); "
                 "border-radius: 10px; padding: 5px 10px; font-size: 9px; color: #a89d8b; } "
                 "QPushButton:hover { background: rgba(217,188,125,18); color: #f3ddaa; border-color: rgba(217,188,125,60); }"
             )

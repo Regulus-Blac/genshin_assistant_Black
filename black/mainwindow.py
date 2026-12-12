@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import ctypes
 import random
-import sys
 import time
 from ctypes import wintypes
 from datetime import datetime, timedelta
@@ -15,11 +14,10 @@ from PyQt5.QtCore import (
     QPointF,
     QPropertyAnimation,
     QRect,
-    QSize,
     Qt,
     QTimer,
 )
-from PyQt5.QtGui import QColor, QCursor, QIcon, QPixmap
+from PyQt5.QtGui import QCursor, QIcon
 from PyQt5.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -28,14 +26,12 @@ from PyQt5.QtWidgets import (
     QLabel,
     QMainWindow,
     QMenu,
-    QPushButton,
     QScrollArea,
     QSizeGrip,
     QSizePolicy,
     QLayout,
     QStackedWidget,
     QSystemTrayIcon,
-    QToolButton,
     QVBoxLayout,
     QWidget,
     QWidgetAction,
@@ -53,7 +49,7 @@ from .characters import (
     legacy_look_id,
 )
 from .landscape_stage import LandscapeStage
-from .levels import format_duration, format_short_duration
+from .levels import format_duration
 from .music_service import MusicEngine
 from .overlay import LevelUpOverlay
 from .pages.chat import ChatPage
@@ -62,7 +58,7 @@ from .pages.music import MusicPage
 from .pages.settings import SettingsDialog
 from .pages.study import StudyPage
 from .paimon_popup import PaimonWhisperPopup
-from .paths import IMAGES, avatar_path
+from .paths import IMAGES
 from .sounds import Sounds
 from .stage import CharacterStage
 from .store import Store
@@ -70,7 +66,7 @@ from .timer import TimerEngine
 from .tts import TTSService
 from .whispers import choose_whisper_avatar
 from .voices import VoiceBank, VoicePlayer
-from .widgets import Divider, IconButton, NavTab, TitleBar, TrayPlayer
+from .widgets import IconButton, NavTab, TitleBar, TrayPlayer
 
 WEEKDAYS = "一二三四五六日"
 
@@ -179,13 +175,11 @@ class MainWindow(QMainWindow):
         self._in_size_move = False
         self._normal_geometry: QRect | None = None
         self._recent_quotes: list[str] = []
-        self._last_greeting_key = ""
+        self._had_active = False
+        self._last_greeting_key = None
         self._portrait_memory: dict[str, str] = {}
         self._character_meta = get_character(DEFAULT_CHARACTER_ID)
-        self._whisper_popup = PaimonWhisperPopup()
-        self._whisper_popup.another_requested.connect(self._whisper_another)
-        self._whisper_popup.accepted.connect(lambda: self.sounds.interact())
-        self._whisper_popup.voice_toggled.connect(self._on_voice_toggled)
+        self._recreate_whisper_popup()
         self._rng = random.Random()
 
         flags = Qt.Window | Qt.FramelessWindowHint
@@ -205,7 +199,7 @@ class MainWindow(QMainWindow):
         self.voice_player = VoicePlayer(self)
         self.tts = TTSService(self)
         self.music_engine = MusicEngine(
-            self, volume=int(self.store.settings.get("music_volume", 42) or 42)
+            self, volume=int(self.store.settings.get("music_volume", 42))
         )
 
         self._build_ui()
@@ -218,10 +212,6 @@ class MainWindow(QMainWindow):
         self._refresh_global()
         self._set_initial_quote()
         self._schedule_whisper(first=True)
-        self._clock = QTimer(self)
-        self._clock.setInterval(1000)
-        self._clock.timeout.connect(self._update_clock)
-        self._clock.start()
         self.overlay = LevelUpOverlay(self)
         self.overlay.dismissed.connect(self.overlay.hide)
         app = QApplication.instance()
@@ -464,14 +454,15 @@ class MainWindow(QMainWindow):
             return
         self._engine_wired = True
         self.timer.tick.connect(self._on_timer_tick)
-        self.timer.active_changed.connect(self._on_active_changed)
+        self.timer.active_changed.connect(self._update_tray_status)
         self.timer.session_finished.connect(self._on_session_finished)
         self.timer.level_ups.connect(self._on_level_ups)
         self.timer.day_changed.connect(self._on_day_changed)
         self.music_engine.track_changed.connect(self._on_track_changed)
         self.music_engine.loading_changed.connect(self._on_music_loading)
         self.music_engine.error_occurred.connect(self._on_music_error)
-        self.music_engine.state_changed.connect(self._on_music_state)
+        self.music_engine.mode_changed.connect(self._update_tray_status)
+        self.music_engine.queue_changed.connect(self._update_tray_status)
 
     def _apply_window_size(self) -> None:
         screen = QApplication.primaryScreen()
@@ -538,18 +529,14 @@ class MainWindow(QMainWindow):
         orientation = str(look.get("orientation", "portrait"))
         desired = LandscapeStage if orientation == "landscape" else CharacterStage
         if getattr(self.stage, "ORIENTATION", "portrait") != orientation:
-            old = self.stage
             new = desired(str(look.get("art") or "art_snow.jpg"))
             self.stage = new
             self._connect_stage_signals(new)
             self._layout_body(orientation)
             new.set_character(meta, look["id"])
             self.stage.set_orientation(orientation)
-            self._last_greeting_key = ""
             self._refresh_global()
             self._set_initial_quote()
-            self._update_clock()
-            self._update_music_initial()
             if self.overlay.isVisible():
                 self.overlay.setGeometry(self.rect())
                 self.overlay.raise_()
@@ -563,15 +550,15 @@ class MainWindow(QMainWindow):
         landscape = getattr(self.stage, "ORIENTATION", "portrait") == "landscape"
         if landscape:
             wanted = str(self._portrait_memory.get(meta["id"], ""))
-            candidates = [l for l in looks if l.get("orientation", "portrait") == "portrait"]
-            look = next((l for l in candidates if l["id"] == wanted), None)
+            candidates = [item for item in looks if item.get("orientation", "portrait") == "portrait"]
+            look = next((item for item in candidates if item["id"] == wanted), None)
             if look is None and candidates:
                 look = candidates[0]
         else:
             current_look = str(self.store.settings.get("look", "") or "")
             if current_look:
                 self._portrait_memory[meta["id"]] = current_look
-            candidates = [l for l in looks if l.get("orientation") == "landscape"]
+            candidates = [item for item in looks if item.get("orientation") == "landscape"]
             look = candidates[0] if candidates else None
         if not look:
             NoticeDialog.show_message(self, "切换立绘", "这个角色还没有对应方向的立绘。")
@@ -629,7 +616,7 @@ class MainWindow(QMainWindow):
         self.store.settings["look"] = look["id"]
         self.store.save()
         self._apply_stage_look(meta, look)
-        self._last_greeting_key = ""
+        self._last_greeting_key = None
         self._update_clock()
         self.stage.add_hearts(QPointF(self.stage.width() * 0.55, self.stage.height() * 0.48))
         self.sounds.interact()
@@ -643,8 +630,6 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ initial / global refresh
     def _startup(self) -> None:
         self._write_note()
-        self._refresh_global()
-        self.study_page.refresh_live()
         if int(self.store.data.get("launches", 0)) <= 2:
             self._set_stage_quote(
                 {
@@ -652,29 +637,24 @@ class MainWindow(QMainWindow):
                     "text": "初次见面。我是 Black，一只负责看时间、记手札的黑猫。考试卡片的日期可以点开修改——尤其是算法考试那一栏。",
                 }
             )
-        if self.store.settings.get("auto_play_bgm"):
-            QTimer.singleShot(500, self.music_page.start_default)
+        if self.store.settings.get("auto_play_bgm") and not self.music_engine.current_playable():
+            self.music_page.start_default()
 
     def _refresh_global(self) -> None:
-        now = datetime.now()
+        self._last_greeting_key = None
         self._update_clock()
-        actives = self.store.active_subjects()
-        overall = self.store.overall(now)
-        subjects = self.store.subjects(now)
-        streak = max([s["streak"] for s in subjects], default=0)
-        self.stage.set_stats(format_duration(overall["today_seconds"]), streak)
-        self.stage.set_greeting(
-            content.greeting(now, str(self.store.settings.get("user_name", "旅行者"))),
-            content.greeting_sub(now, bool(actives)),
-        )
-        self.stage.set_date(
-            f"{now.month}月{now.day}日 · 周{WEEKDAYS[now.weekday()]}",
-            f"尘歌壶 · {self._character_meta.get('name', '沃雅妮莎')}",
-        )
-        self._update_exam_label(now)
-        self._update_active_ui(actives, now)
+        self._refresh_stats()
+        self._update_exam_label()
+        self._update_tray_status()
         self._update_music_initial()
-        self.study_page.refresh_live()
+
+    def _refresh_stats(self) -> None:
+        subjects = self.store.subjects()
+        today = sum(s["today_seconds"] for s in subjects)
+        streak = max((s["streak"] for s in subjects), default=0)
+        self.stage.set_stats(format_duration(today), streak)
+        if self.stack.currentWidget() is self.study_page:
+            self.study_page.refresh_live(subjects)
 
     @staticmethod
     def _elapsed_clock(seconds: int) -> str:
@@ -682,34 +662,26 @@ class MainWindow(QMainWindow):
         m, s = divmod(seconds, 60)
         return f"{m}:{s:02d}"
 
-    def _active_status(self, now: datetime) -> tuple[str, bool]:
-        running = self.store.active_subjects()
-        if not running:
-            return "待机中", False
-        if len(running) == 1:
-            elapsed = self.store.active_elapsed(now, subject_id=running[0]["id"])
-            return f"专注中 · {running[0]['name']} {self._elapsed_clock(elapsed)}", True
-        return f"专注中 · {len(running)} 项并行", True
-
     def _update_clock(self) -> None:
         now = datetime.now()
-        self.stage.set_time(now.strftime("%H:%M"))
-        text, active = self._active_status(now)
-        self.titlebar.set_status(text, active)
-        if active:
-            elapsed = max(
-                (self.store.active_elapsed(now, subject_id=sub["id"]) for sub in self.store.active_subjects()),
-                default=0,
-            )
-            if elapsed % 30 == 0:
-                self.stage.set_stats(self.store.overall(now)["today_text"], max([s["streak"] for s in self.store.subjects(now)], default=0))
-        # refresh greeting when hour or active state changes
-        key = f"{now.hour}-{bool(active)}-{self.store.settings.get('user_name')}"
+        self._clock_minute = now.strftime("%H:%M")
+        self.stage.set_time(self._clock_minute)
+        running = self.store.active_subjects()
+        if len(running) == 1:
+            elapsed = self.store.active_elapsed(now, subject_id=running[0]["id"])
+            text = f"专注中 · {running[0]['name']} {self._elapsed_clock(elapsed)}"
+        else:
+            text = f"专注中 · {len(running)} 项并行" if running else "待机中"
+        self.titlebar.set_status(text, bool(running))
+        names = "」「".join(sub["name"] for sub in running)
+        user = str(self.store.settings.get("user_name", "旅行者"))
+        key = (now.date(), now.hour, names, user)
         if key != self._last_greeting_key:
             self._last_greeting_key = key
             self.stage.set_greeting(
-                content.greeting(now, str(self.store.settings.get("user_name", "旅行者"))),
-                content.greeting_sub(now, bool(active)),
+                content.greeting(now, user),
+                f"「{names}」的计时正在继续。我会替你守好这一小段安静。" if running
+                else content.greeting_sub(now, False),
             )
             self.stage.set_date(
                 f"{now.month}月{now.day}日 · 周{WEEKDAYS[now.weekday()]}",
@@ -718,38 +690,20 @@ class MainWindow(QMainWindow):
 
     def _update_exam_label(self, now: datetime | None = None) -> None:
         now = now or datetime.now()
-        exams = [e for e in self.store.exams(now) if not e.get("passed")]
+        all_exams = self.store.exams(now)
+        exams = [e for e in all_exams if not e.get("passed")]
         if exams:
             nearest = exams[0]
             self.stage.set_exam(f"{nearest['name']} · {nearest['label']}")
         else:
-            all_exams = self.store.exams(now)
-            if all_exams:
-                self.stage.set_exam("所有考试已结束")
-            else:
-                self.stage.set_exam("考试日期待设定")
-
-    def _update_active_ui(self, actives: list[dict], now: datetime) -> None:
-        self._update_tray_status()
-        if actives:
-            names = "」「".join(sub["name"] for sub in actives)
-            self.stage.set_stats(
-                format_duration(self.store.total_today(now)),
-                max([s["streak"] for s in self.store.subjects(now)], default=0),
-            )
-            self.stage.set_greeting(
-                content.greeting(now, str(self.store.settings.get("user_name", "旅行者"))),
-                f"「{names}」的计时正在继续。我会替你守好这一小段安静。",
-            )
-        self.study_page.refresh_live()
+            self.stage.set_exam("所有考试已结束" if all_exams else "考试日期待设定")
 
     def _update_music_initial(self) -> None:
         if self.music_engine.current_playable():
             item = self.music_engine.current_playable()
             self.stage.set_track(item.title, item.subtitle, self.music_engine.is_playing())
             return
-        folder = Path(str(self.store.settings.get("music_folder", "") or ""))
-        files = sorted(folder.glob("*.wav")) + sorted(folder.glob("*.mp3")) if folder.exists() else []
+        files = self.music_page._local_paths
         if files:
             self.stage.set_track(files[0].stem, "Black 原声 · 点击播放", False)
         else:
@@ -757,28 +711,21 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ timer signals
     def _on_timer_tick(self) -> None:
-        now = datetime.now()
-        text, active = self._active_status(now)
-        self.titlebar.set_status(text, active)
-        subjects = self.store.subjects(now)
-        self.stage.set_stats(
-            format_duration(self.store.total_today(now)),
-            max([s["streak"] for s in subjects], default=0),
-        )
+        # TimerEngine keeps saving and checking day rollover in the tray.
+        if self._shutting_down or not self.isVisible() or self.isMinimized():
+            return
+        active = bool(self.store.actives())
+        if active or self._had_active or datetime.now().strftime("%H:%M") != self._clock_minute:
+            self._update_clock()
+        if active or self._had_active:
+            self._refresh_stats()
+        self._had_active = active
 
     def _on_data_changed(self) -> None:
-        now = datetime.now()
-        self._update_exam_label(now)
         self._refresh_global()
         if self.stack.currentIndex() == 1:
             self.journal_page.refresh(select_today=False, write_today=True)
         self._sync_stack_min_height()
-
-    def _on_active_changed(self, subject_id) -> None:
-        actives = self.store.active_subjects()
-        self._update_active_ui(actives, datetime.now())
-        self._update_tray_status()
-        self.study_page.refresh_live()
 
     def _on_session_finished(self, summary: dict) -> None:
         self.sounds.chime()
@@ -790,7 +737,6 @@ class MainWindow(QMainWindow):
                 "去倒杯水吧，我在这里。"
             )
             self._set_stage_quote({"speaker": "Black", "text": message})
-        self.study_page.refresh_live()
         if self.stack.currentIndex() == 1:
             self.journal_page.refresh(select_today=False, write_today=False)
 
@@ -973,7 +919,9 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentIndex(index)
         if 0 <= index < len(self.nav_tabs):
             self.nav_tabs[index].setChecked(True)
-        if index == 1:
+        if index == 0 and changed:
+            self.study_page.refresh_live()
+        elif index == 1:
             self.journal_page.refresh(select_today=False, write_today=True)
         elif index == 3:
             self.chat_page.refresh_status()
@@ -1003,7 +951,6 @@ class MainWindow(QMainWindow):
         self.store.save()
         set_show_extras(bool(self.store.settings.get("show_extra_art", True)))
         self.sounds.volume = float(self.store.settings.get("sound_volume", 80) or 0) / 100.0
-        set_show_extras(bool(self.store.settings.get("show_extra_art", True)))
         top = bool(data.get("always_on_top", False))
         if top != bool(self.windowFlags() & Qt.WindowStaysOnTopHint):
             visible = self.isVisible()
@@ -1019,10 +966,8 @@ class MainWindow(QMainWindow):
         self.titlebar.set_pinned(top)
         self.chat_page.refresh_status()
         self.music_page.load_local(initial=False)
-        self.music_engine.set_volume(int(self.store.settings.get("music_volume", 42) or 42))
+        self.music_engine.set_volume(int(self.store.settings.get("music_volume", 42)))
         self._schedule_whisper(False)
-        self._last_greeting_key = ""
-        self._update_clock()
         self._refresh_global()
         if data.get("auto_play_bgm") and not self.music_engine.is_playing():
             self.music_page.start_default()
@@ -1048,8 +993,7 @@ class MainWindow(QMainWindow):
             anim.setStartValue(0.58)
             anim.setEndValue(1.0)
             anim.setEasingCurve(QEasingCurve.OutCubic)
-            anim.start()
-            self._theme_fade = anim
+            anim.start(QPropertyAnimation.DeleteWhenStopped)
 
     def _rebuild_for_theme(self) -> None:
         """Rebuild the visible UI in place while keeping engines and state.
@@ -1059,16 +1003,26 @@ class MainWindow(QMainWindow):
         up the new palette.
         """
         page = self.stack.currentIndex() if hasattr(self, "stack") else 0
-        clock = getattr(self, "_clock", None)
-        if clock is not None:
-            clock.stop()
+        music_tab = self.music_page.tabs.currentIndex()
+        playlist = self.music_page._current_playlist_id
+        source = self.music_page._queue_source
+        query = self.music_page.search_edit.text()
+        results = self.music_page._online_tracks
         old_central = self.takeCentralWidget()
         if old_central is not None:
             old_central.hide()
             old_central.setParent(None)
             old_central.deleteLater()
         self._recreate_whisper_popup()
+        self._compact = self._narrow = False
         self._build_ui()
+        self.music_page._queue_source = source
+        self.music_page._refresh_playlists(playlist)
+        self.music_page.search_edit.setText(query)
+        if results:
+            self.music_page._on_search_ok(results)
+        self.music_page.tabs.setCurrentIndex(music_tab)
+        self.music_page._update_queue_label()
         self._position_resize_handles()
         self._wire_signals()
         self.titlebar.set_pinned(bool(self.store.settings.get("always_on_top", False)))
@@ -1086,15 +1040,10 @@ class MainWindow(QMainWindow):
         self._refresh_global()
         self._set_initial_quote()
         self._goto_page(page)
-        self._update_tray_status()
-        self._update_clock()
-        self._update_music_initial()
         if self.overlay.isVisible():
             self.overlay.setGeometry(self.rect())
             self.overlay.raise_()
         self._schedule_whisper(False)
-        if clock is not None:
-            clock.start()
 
     def _recreate_whisper_popup(self) -> None:
         old = getattr(self, "_whisper_popup", None)
@@ -1144,12 +1093,6 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ music callbacks
     def _on_track_changed(self, title: str, subtitle: str, kind: str, playing: bool) -> None:
         self.stage.set_track(title, subtitle, playing)
-        self._update_tray_status()
-
-    def _on_music_state(self, playing: bool) -> None:
-        item = self.music_engine.current_playable()
-        if item:
-            self.stage.set_track(item.title, item.subtitle, playing)
         self._update_tray_status()
 
     def _on_music_loading(self, loading: bool, text: str) -> None:
@@ -1304,8 +1247,6 @@ class MainWindow(QMainWindow):
             return
         self._shutting_down = True
         try:
-            if self._clock:
-                self._clock.stop()
             if hasattr(self, "_whisper_timer"):
                 self._whisper_timer.stop()
             self.timer.shutdown()
@@ -1575,12 +1516,15 @@ class MainWindow(QMainWindow):
         super().showEvent(event)
         if hasattr(self, "stage"):
             self.stage.resume_animation()
+            self._had_active = bool(self.store.actives())
+            self._update_clock()
+            self._refresh_stats()
         if hasattr(self, "overlay") and self.overlay.isVisible():
             self.overlay.setGeometry(self.rect())
         QTimer.singleShot(0, self._position_resize_handles)
         QTimer.singleShot(0, self._apply_compact_mode)
 
-    def hideEvent(self, event) -> None:  # noqa: N802
+    def hideEvent(self, event) -> None:
         if hasattr(self, "stage"):
             self.stage.pause_animation()
         super().hideEvent(event)

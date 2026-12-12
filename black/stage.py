@@ -2,19 +2,16 @@ from __future__ import annotations
 
 import math
 import random
-from pathlib import Path
 
 from PyQt5.QtCore import QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import (
     QColor,
-    QFont,
     QFontMetrics,
     QLinearGradient,
     QPainter,
     QPainterPath,
     QPen,
     QPixmap,
-    QRadialGradient,
 )
 from PyQt5.QtWidgets import (
     QFrame,
@@ -31,7 +28,7 @@ from . import render_mode
 from . import theme as _theme
 from .characters import art_path, get_look
 from .paths import IMAGES, avatar_path
-from .widgets import Avatar, Dot, IconButton, WrappedText
+from .widgets import Avatar, WrappedText
 
 
 class _StagePalette:
@@ -130,11 +127,19 @@ class Equalizer(QWidget):
 
     def set_playing(self, playing: bool) -> None:
         self._playing = playing
-        if playing and not self._timer.isActive():
+        if playing and self.isVisible() and not self._timer.isActive():
             self._timer.start()
         elif not playing:
             self._timer.stop()
         self.update()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.set_playing(self._playing)
+
+    def hideEvent(self, event) -> None:
+        self._timer.stop()
+        super().hideEvent(event)
 
     def _tick(self) -> None:
         self._phase += 0.45
@@ -197,9 +202,8 @@ class CharacterStage(QWidget):
             self._build_ui()
             self.set_art(art_name)
             self._timer = QTimer(self)
-            self._timer.setInterval(50)
+            self._timer.setInterval(80)
             self._timer.timeout.connect(self._animate)
-            self._timer.start()
             self._cover_timer = QTimer(self)
             self._cover_timer.setSingleShot(True)
             # Long enough that a continuous drag never re-scales the big image
@@ -705,18 +709,30 @@ class CharacterStage(QWidget):
 
     # ------------------------------------------------------------------ animation
     def _animate(self) -> None:
-        self._phase += 0.040
+        # Ambient motion can run slowly. Keep click feedback responsive.
+        step = self._timer.interval() / 50
+        self._phase += 0.040 * step
         for heart in self._hearts:
-            heart["t"] += 0.045
+            heart["t"] += 0.045 * step
         self._hearts = [h for h in self._hearts if h["t"] < 1.4]
+        if not self._hearts and self._timer.interval() != 80:
+            self._timer.setInterval(80)
         self.update()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.resume_animation()
+
+    def hideEvent(self, event) -> None:
+        self.pause_animation()
+        super().hideEvent(event)
 
     def pause_animation(self) -> None:
         if self._timer.isActive():
             self._timer.stop()
 
     def resume_animation(self) -> None:
-        if not self._timer.isActive():
+        if self.isVisible() and not self._timer.isActive():
             self._timer.start()
 
     def _on_pet(self) -> None:
@@ -724,6 +740,7 @@ class CharacterStage(QWidget):
         self.petted.emit()
 
     def add_hearts(self, point: QPointF) -> None:
+        self._timer.setInterval(40)
         for i in range(5):
             self._hearts.append(
                 {
@@ -754,6 +771,8 @@ class CharacterStage(QWidget):
         # quote from collapsing to one line and clipping the second line.
         self._fit_quote_text(force=True)
         self.quote_card.adjustSize()
+        if not self.isVisible():
+            return
         # small fade so the bubble feels alive
         from PyQt5.QtWidgets import QGraphicsOpacityEffect
         from PyQt5.QtCore import QPropertyAnimation
@@ -763,7 +782,7 @@ class CharacterStage(QWidget):
         effect = QGraphicsOpacityEffect(self.quote_card)
         effect.setOpacity(0.35)
         self.quote_card.setGraphicsEffect(effect)
-        anim = QPropertyAnimation(effect, b"opacity", self)
+        anim = QPropertyAnimation(effect, b"opacity", effect)
         anim.setDuration(420)
         anim.setStartValue(0.35)
         anim.setEndValue(1.0)

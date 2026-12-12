@@ -15,8 +15,7 @@ import os
 import re
 import shutil
 import sys
-import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
@@ -86,12 +85,13 @@ class Playable:
 
 def scan_folder(folder: str | Path, limit: int = 500) -> list[Path]:
     folder = Path(folder)
-    if not folder.exists() or not folder.is_dir():
+    if not folder.is_dir():
         return []
     found: list[Path] = []
     try:
-        for p in sorted(folder.rglob("*")):
-            if p.is_file() and p.suffix.lower() in AUDIO_EXTENSIONS:
+        candidates = (p for p in folder.rglob("*") if p.suffix.lower() in AUDIO_EXTENSIONS)
+        for p in sorted(candidates):
+            if p.is_file():
                 found.append(p)
                 if len(found) >= limit:
                     break
@@ -342,9 +342,7 @@ class MusicEngine(QObject):
         self.index = -1
         self.play_mode = "sequence"  # sequence | shuffle | single
         self.playback_rate = 1.0
-        self._download: DownloadThread | None = None
         self._threads: list[DownloadThread] = []
-        self._generation = 0
         self._play_token = 0
         self._loading = False
         self._current_title = ""
@@ -395,11 +393,13 @@ class MusicEngine(QObject):
 
     def play_queue(self, items: list[Playable], index: int = 0) -> None:
         self.queue = list(items)
-        self.queue_changed.emit()
+        self.index = max(0, min(index, len(self.queue) - 1)) if self.queue else -1
         if not self.queue:
-            return
-        self.index = max(0, min(index, len(self.queue) - 1))
-        self._play_current()
+            self._current_title = self._current_subtitle = ""
+            self.stop()
+        self.queue_changed.emit()
+        if self.queue:
+            self._play_current()
 
     def play_local_folder(self, folder: str | Path, start_index: int = 0) -> list[Playable]:
         files = scan_folder(folder)
@@ -437,7 +437,7 @@ class MusicEngine(QObject):
                 self.player.play()
 
     def stop(self) -> None:
-        self._generation += 1
+        self._play_token += 1
         for worker in list(self._threads):
             try:
                 if worker.isRunning():
@@ -501,6 +501,7 @@ class MusicEngine(QObject):
                 return
             self._download_online(item.track, token)
             return
+        self.stop()
         self.error_occurred.emit("这个曲目没有可播放的文件。")
 
     def _start_local(self, path: Path) -> None:
@@ -513,35 +514,25 @@ class MusicEngine(QObject):
         self.player.stop()
         self._set_loading(True, f"正在获取「{track.title}」…")
         self.track_changed.emit(track.title, track.subtitle, "online", False)
-        if self._download:
-            try:
-                if self._download.isRunning():
-                    # Keep the old thread alive but ignore its result via token.
-                    pass
-            except RuntimeError:
-                self._download = None
         worker = DownloadThread(track, self)
         worker.progress.connect(lambda p, s: self._on_download_progress(p, s, token))
         worker.ready.connect(lambda path: self._on_download_ready(path, token))
         worker.failed.connect(lambda msg: self._on_download_failed(msg, token))
         worker.finished.connect(lambda: self._forget_thread(worker))
-        self._download = worker
         self._threads.append(worker)
         worker.start()
 
     def _forget_thread(self, worker: DownloadThread) -> None:
-        if self._download is worker:
-            self._download = None
         if worker in self._threads:
             self._threads.remove(worker)
         worker.deleteLater()
 
     def shutdown(self) -> None:
         """Stop playback and give in-flight cache downloads a chance to end."""
-        self._generation += 1
         self._play_token += 1
         try:
             self.player.stop()
+            self.player.setMedia(QMediaContent())
         except Exception:
             pass
         for worker in list(self._threads):

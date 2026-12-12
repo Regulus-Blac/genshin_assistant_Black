@@ -2,11 +2,10 @@ from __future__ import annotations
 
 import os
 from datetime import date, datetime
-from pathlib import Path
 
 import markdown as md_lib
 from PyQt5.QtCore import QUrl, Qt, pyqtSignal
-from PyQt5.QtGui import QDesktopServices, QTextDocument
+from PyQt5.QtGui import QDesktopServices
 from PyQt5.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -21,7 +20,6 @@ from PyQt5.QtWidgets import (
 )
 
 from .. import content, theme
-from ..paths import JOURNAL_DIR
 
 
 class JournalPage(QWidget):

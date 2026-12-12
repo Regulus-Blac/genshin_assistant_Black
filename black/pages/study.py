@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from datetime import datetime
 
 from PyQt5.QtCore import QPoint, QPointF, QRectF, QSize, Qt, pyqtSignal
-from PyQt5.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
+from PyQt5.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import (
     QDialog,
     QFrame,
@@ -20,12 +19,11 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from .. import render_mode, theme
+from .. import theme
 from ..dialogs import ConfirmDialog, ExamDetailDialog, ExamDialog, SubjectDialog
 from ..levels import format_duration, format_short_duration
 from ..stage import ElidedLabel
-from ..theme import ELEMENTS
-from ..widgets import Avatar, Divider, Dot, ElementOrb, IconButton, LevelBadge, ProgressBar
+from ..widgets import Dot, ElementOrb, LevelBadge, ProgressBar
 
 
 def clock_text(seconds: float) -> str:
@@ -100,7 +98,7 @@ class ExamCard(QFrame):
         right.addWidget(big)
         sub = QLabel("距离考试" if not self.exam.get("same_day") else "就在今天")
         if self.exam.get("passed"):
-            sub = "已结束"
+            sub.setText("已结束")
         sub.setAlignment(Qt.AlignRight)
         sub.setStyleSheet(f"font-size: 9px; color: {theme.FAINT};")
         right.addWidget(sub)
@@ -471,8 +469,6 @@ class StudyPage(QWidget):
         self._expanded = False
         self._build()
         self.rebuild()
-        self.timer.tick.connect(self.refresh_live)
-        self.timer.active_changed.connect(self._on_active_changed)
 
     def _build(self) -> None:
         root = QVBoxLayout(self)
@@ -541,8 +537,8 @@ class StudyPage(QWidget):
         self.active_chip = QLabel("待机中")
         self.active_chip.setVisible(False)
         self.active_chip.setStyleSheet(
-            f"font-size: 9px; color: {theme.MUTED}; background: rgba(255,255,255,7); "
-            "border: 1px solid rgba(217,188,125,28); border-radius: 8px; padding: 2px 7px;"
+            f"font-size: 9px; color: {theme.GREEN}; background: rgba(154,202,132,14); "
+            "border: 1px solid rgba(154,202,132,38); border-radius: 8px; padding: 2px 7px;"
         )
         study_head.addWidget(title2)
         study_head.addWidget(self.active_chip)
@@ -668,7 +664,7 @@ class StudyPage(QWidget):
             self.add_card = None
         self.grid.setColumnStretch(0, 1)
         self.grid.setColumnStretch(1, 0 if self._compact else 1)
-        self.refresh_live()
+        self.refresh_live(subjects)
         self._update_expanded_height()
 
     def _can_relayout(self) -> bool:
@@ -752,16 +748,16 @@ class StudyPage(QWidget):
         self.scroll.updateGeometry()
 
 
-    def refresh_live(self) -> None:
-        now = datetime.now()
-        subjects = self.store.subjects(now)
+    def refresh_live(self, subjects: list[dict] | None = None) -> None:
+        if subjects is None:
+            subjects = self.store.subjects()
         for info in subjects:
             card = self.cards.get(info["id"])
-            if card:
+            if card and card.info != info:
                 card.update_info(info)
-        overall = self.store.overall(now)
-        self.total_chip.setText(f"今日 {format_duration(overall['today_seconds'])}")
-        running = self.store.active_subjects()
+        today = format_duration(sum(s["today_seconds"] for s in subjects))
+        self.total_chip.setText(f"今日 {today}")
+        running = [s for s in subjects if s["active"]]
         self.active_chip.setVisible(bool(running))
 
         def _live_clock(seconds: int) -> str:
@@ -774,25 +770,21 @@ class StudyPage(QWidget):
         if running:
             if len(running) == 1:
                 sub = running[0]
-                elapsed = self.store.active_elapsed(now, subject_id=sub["id"])
+                elapsed = sub["live_seconds"]
                 text = f"● 正在修习「{sub['name']}」 · {_live_clock(elapsed)}"
             else:
                 parts = [
-                    f"{sub['name']} {_live_clock(self.store.active_elapsed(now, subject_id=sub['id']))}"
+                    f"{sub['name']} {_live_clock(sub['live_seconds'])}"
                     for sub in running[:3]
                 ]
                 text = "● 同时修习 " + " · ".join(parts) + ("…" if len(running) > 3 else "")
             self.active_chip.setText(text)
-            self.active_chip.setStyleSheet(
-                f"font-size: 9px; color: {theme.GREEN}; background: rgba(154,202,132,14); "
-                "border: 1px solid rgba(154,202,132,38); border-radius: 8px; padding: 2px 7px;"
-            )
         else:
             self.active_chip.setText("")
         today_count = len([s for s in subjects if s["today_seconds"] > 0])
         streak_max = max([s["streak"] for s in subjects], default=0)
         self.journal_sub.setText(
-            f"今日 {format_duration(overall['today_seconds'])} · {today_count}/{max(1,len(subjects))} 个方向有记录 · 最长连习 {streak_max} 天"
+            f"今日 {today} · {today_count}/{max(1,len(subjects))} 个方向有记录 · 最长连习 {streak_max} 天"
         )
 
     # ------------------------------------------------------------------ actions
@@ -800,10 +792,6 @@ class StudyPage(QWidget):
         # Subjects run independently, so starting a second one does not stop
         # the first: two things can be timed at the same time.
         self.timer.toggle(subject_id)
-        self.refresh_live()
-
-    def _on_active_changed(self, subject_id) -> None:
-        self.refresh_live()
 
     def _add_subject(self) -> None:
         dlg = SubjectDialog(self.window())

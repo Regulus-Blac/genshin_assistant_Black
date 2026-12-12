@@ -12,7 +12,6 @@ from PyQt5.QtGui import (
     QPainterPath,
     QPen,
     QPixmap,
-    QRadialGradient,
 )
 from PyQt5.QtWidgets import (
     QAbstractButton,
@@ -23,7 +22,6 @@ from PyQt5.QtWidgets import (
     QLabel,
     QLineEdit,
     QMenu,
-    QPushButton,
     QScrollArea,
     QSizePolicy,
     QToolButton,
@@ -34,7 +32,6 @@ from PyQt5.QtWidgets import (
 from . import theme
 from .characters import all_characters, art_path, default_look, get_character, get_look
 from .dialogs import GenshinDialog
-from .paths import IMAGES
 
 
 def _cover_pixmap(source: Path, width: int, height: int, focus_y: float = 0.5) -> QPixmap:

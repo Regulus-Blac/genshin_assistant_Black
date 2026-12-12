@@ -4,7 +4,6 @@ from pathlib import Path
 
 from PyQt5.QtCore import QSize, Qt, QThread, pyqtSignal
 from PyQt5.QtWidgets import (
-    QAbstractItemView,
     QCheckBox,
     QComboBox,
     QDialog,
@@ -141,7 +140,6 @@ class CollectionDialog(GenshinDialog):
         scopes = list(data.get("scopes") or [])
         if not scopes:
             scopes = [{"id": "default", "label": "片段", "entries": data.get("entries") or []}]
-        entries = list(scopes[0].get("entries") or [])
         super().__init__(
             parent,
             "选择要下载的片段",

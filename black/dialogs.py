@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 from ctypes import wintypes
-from datetime import date, timedelta
 
-from PyQt5.QtCore import QDate, QEvent, QPoint, QSize, Qt, QTime
-from PyQt5.QtGui import QColor, QPainter, QPen
+from PyQt5.QtCore import QDate, QEvent, QPoint, QRectF, Qt, QTime
+from PyQt5.QtGui import QColor, QLinearGradient, QPainter, QPen
 from PyQt5.QtWidgets import (
     QAbstractButton,
     QAbstractItemView,
@@ -30,9 +29,8 @@ from PyQt5.QtWidgets import (
 )
 
 from . import theme
-from .content import SPEAKERS
 from .theme import ELEMENTS
-from .widgets import Divider, IconButton, ProgressBar
+from .widgets import Divider, IconButton
 
 # How far the frameless dialog's invisible shadow margin reaches.  The visible
 # card starts this many pixels inside the top-level window.

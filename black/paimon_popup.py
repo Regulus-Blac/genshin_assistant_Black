@@ -1,17 +1,10 @@
-"""Paimon-themed desktop whisper popup.
-
-The dark main UI is deliberately contrasted with a warm, cream Paimon bubble:
-Paimon floats gently, stars twinkle behind her, and the whole note slides in
-from the lower-right without stealing keyboard focus.
-"""
+"""A night-sky note that fades in without taking keyboard focus."""
 from __future__ import annotations
 
 import math
 from pathlib import Path
 
 from PyQt5.QtCore import (
-    QEasingCurve,
-    QPoint,
     QPointF,
     QPropertyAnimation,
     QRectF,
@@ -23,8 +16,6 @@ from PyQt5.QtCore import (
 from PyQt5.QtGui import (
     QColor,
     QCursor,
-    QFont,
-    QFontMetrics,
     QLinearGradient,
     QPainter,
     QPainterPath,
@@ -54,12 +45,10 @@ class _PaimonPalette:
 
     GOLD = "#d9bc7d"
     GOLD_BRIGHT = "#f3ddaa"
-    GOLD_SOFT = "#a98e5c"
-    TEXT = "#eee7da"
-    TEXT_SOFT = "#d7cdbb"
-    MUTED = "#a89d8b"
-    FAINT = "#8a9188"
-    TEAL = "#72d3ce"
+    GOLD_SOFT = "#e3c993"
+    TEXT_SOFT = "#dde6f3"
+    MUTED = "#b6c6db"
+    TEAL = "#9adbd8"
 
     def __getattr__(self, name):
         return getattr(_theme, name)
@@ -69,9 +58,7 @@ theme = _PaimonPalette()
 
 PAIMON_ICON = AVATARS / "paimon_official.png"
 CREAM = "#f7edda"
-CREAM_DARK = "#ecddc1"
-INK = "#3b3022"
-NAVY = "#1c2c45"
+BUBBLE = "#263954"
 
 
 class PaimonPortrait(QWidget):
@@ -84,7 +71,7 @@ class PaimonPortrait(QWidget):
         self._pix = QPixmap()
         self.set_source(PAIMON_ICON)
         self._timer = QTimer(self)
-        self._timer.setInterval(45)
+        self._timer.setInterval(70)
         self._timer.timeout.connect(self._tick)
 
     def set_source(self, source: str | Path) -> None:
@@ -181,32 +168,13 @@ class BubbleTail(QWidget):
         path.lineTo(1, 14)
         path.lineTo(13, 24)
         path.closeSubpath()
-        p.setPen(QPen(QColor(217, 188, 125, 120), 1.2))
-        p.setBrush(QColor(CREAM))
+        p.setPen(QPen(QColor(160, 193, 229, 75), 1.0))
+        p.setBrush(QColor(BUBBLE))
         p.drawPath(path)
 
 
 class PaimonCard(QFrame):
-    """Starry navy card behind the cream speech bubble."""
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self._phase = 0.0
-        self._timer = QTimer(self)
-        self._timer.setInterval(85)
-        self._timer.timeout.connect(self._tick)
-        self.setAttribute(Qt.WA_StyledBackground, False)
-
-    def start(self) -> None:
-        if not self._timer.isActive():
-            self._timer.start()
-
-    def stop(self) -> None:
-        self._timer.stop()
-
-    def _tick(self) -> None:
-        self._phase += 0.06
-        self.update()
+    """Keep the sky static so only the medallion needs animation."""
 
     def paintEvent(self, event) -> None:  # noqa: N802
         p = QPainter(self)
@@ -216,31 +184,31 @@ class PaimonCard(QFrame):
         path.addRoundedRect(rect, 16, 16)
         p.setClipPath(path)
         grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
-        grad.setColorAt(0.0, QColor("#20344f"))
-        grad.setColorAt(0.48, QColor("#14253c"))
-        grad.setColorAt(1.0, QColor("#0b1628"))
+        grad.setColorAt(0.0, QColor("#1b324d"))
+        grad.setColorAt(0.48, QColor("#15243b"))
+        grad.setColorAt(1.0, QColor("#10192e"))
         p.fillRect(rect, grad)
-        # teal/cream aurora
+        # Teal and indigo aurora
         glow = QRadialGradient(QPointF(rect.width() * 0.15, rect.height() * 0.05), 260)
-        glow.setColorAt(0.0, QColor(99, 208, 204, 60))
+        glow.setColorAt(0.0, QColor(99, 208, 204, 30))
         glow.setColorAt(0.5, QColor(99, 208, 204, 16))
         glow.setColorAt(1.0, QColor(99, 208, 204, 0))
         p.setPen(Qt.NoPen)
         p.setBrush(glow)
         p.drawEllipse(QPointF(rect.width() * 0.15, rect.height() * 0.05), 280, 220)
         warm = QRadialGradient(QPointF(rect.width() * 0.92, rect.height() * 0.15), 230)
-        warm.setColorAt(0.0, QColor(240, 214, 155, 55))
-        warm.setColorAt(1.0, QColor(240, 214, 155, 0))
+        warm.setColorAt(0.0, QColor(160, 168, 243, 32))
+        warm.setColorAt(1.0, QColor(160, 168, 243, 0))
         p.setBrush(warm)
         p.drawEllipse(QPointF(rect.width() * 0.92, rect.height() * 0.15), 230, 230)
 
-        # slow twinkling stars
+        # Distant stars
         for i in range(20):
             x = ((i * 173 + 37) % 997) / 997 * rect.width()
             y = ((i * 89 + 61) % 431) / 431 * rect.height()
             if y > rect.height() * 0.74:
                 continue
-            twinkle = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(self._phase * 1.5 + i * 1.8))
+            twinkle = 0.25 + 0.2 * math.sin(i * 1.8)
             r = 1.0 + (i % 3) * 0.7
             color = QColor(246, 232, 195, int(25 + 105 * twinkle))
             p.setBrush(color)
@@ -278,6 +246,8 @@ class PaimonWhisperPopup(QWidget):
         self._auto_timer = QTimer(self)
         self._auto_timer.setSingleShot(True)
         self._auto_timer.timeout.connect(self._fade_close)
+        self._fade = QPropertyAnimation(self, b"windowOpacity", self)
+        self._fade.finished.connect(self._finish_fade)
         _theme.begin_dark_island()
         try:
             self._build()
@@ -289,9 +259,9 @@ class PaimonWhisperPopup(QWidget):
         outer.setContentsMargins(18, 18, 18, 18)
         self.card = PaimonCard()
         shadow = QGraphicsDropShadowEffect(self.card)
-        shadow.setBlurRadius(42)
-        shadow.setOffset(0, 12)
-        shadow.setColor(QColor(0, 0, 0, 185))
+        shadow.setBlurRadius(24)
+        shadow.setOffset(0, 5)
+        shadow.setColor(QColor(6, 13, 30, 125))
         self.card.setGraphicsEffect(shadow)
         outer.addWidget(self.card)
 
@@ -308,7 +278,7 @@ class PaimonWhisperPopup(QWidget):
         )
         head.addWidget(self.title)
         self.subtitle = QLabel("· 提瓦特最好的向导")
-        self.subtitle.setStyleSheet(f"font-size: 9px; color: {theme.TEAL};")
+        self.subtitle.setStyleSheet(f"font-size: 10px; color: {theme.TEAL};")
         head.addWidget(self.subtitle, 0, Qt.AlignBottom)
         head.addStretch(1)
         self.tag = QLabel("PAIMON'S NOTE")
@@ -322,7 +292,7 @@ class PaimonWhisperPopup(QWidget):
         head.addWidget(close, 0, Qt.AlignTop)
         root.addLayout(head)
 
-        # body: floating Paimon + cream speech bubble
+        # body: portrait and speech bubble
         body = QHBoxLayout()
         body.setSpacing(0)
         self.portrait = PaimonPortrait()
@@ -333,18 +303,18 @@ class PaimonWhisperPopup(QWidget):
         self.bubble = QFrame()
         self.bubble.setObjectName("PaimonBubble")
         self.bubble.setStyleSheet(
-            f"QFrame#PaimonBubble {{ background: {CREAM}; border: 1px solid rgba(217,188,125,130); "
+            f"QFrame#PaimonBubble {{ background: {BUBBLE}; border: 1px solid rgba(160,193,229,75); "
             "border-radius: 13px; }"
         )
         bl = QVBoxLayout(self.bubble)
         bl.setContentsMargins(13, 9, 13, 9)
         bl.setSpacing(4)
-        self.quote = WrappedText("", color=INK)
+        self.quote = WrappedText("", color="#f6f5ef")
         self.quote.setStyleSheet(f"font-family: '{theme.SERIF}'; font-size: 13px;")
         self.quote.ensurePolished()
         bl.addWidget(self.quote)
         self.attribution = QLabel("")
-        self.attribution.setStyleSheet("font-size: 9px; color: #8d7b60;")
+        self.attribution.setStyleSheet("font-size: 10px; color: #d9c496;")
         bl.addWidget(self.attribution, 0, Qt.AlignRight)
         body.addWidget(self.bubble, 1)
         root.addLayout(body)
@@ -354,7 +324,7 @@ class PaimonWhisperPopup(QWidget):
         foot.setContentsMargins(0, 3, 0, 0)
         foot.setSpacing(8)
         self.meta = QLabel("每隔一会儿，来和你说句话")
-        self.meta.setStyleSheet(f"font-size: 9px; color: {theme.MUTED};")
+        self.meta.setStyleSheet(f"font-size: 10px; color: {theme.MUTED};")
         foot.addWidget(self.meta)
         foot.addStretch(1)
         self.voice_btn = QToolButton()
@@ -364,7 +334,7 @@ class PaimonWhisperPopup(QWidget):
         self.voice_btn.setIconSize(QSize(15, 15))
         self.voice_btn.clicked.connect(lambda checked: self.voice_toggled.emit(bool(checked)))
         self.voice_btn.setStyleSheet(
-            "QToolButton { background: rgba(8,14,21,100); border: 1px solid rgba(217,188,125,55); "
+            "QToolButton { background: rgba(158,195,235,18); border: 1px solid rgba(217,188,125,55); "
             "border-radius: 8px; } "
             "QToolButton:hover { background: rgba(217,188,125,26); border-color: rgba(217,188,125,110); } "
             "QToolButton:checked { background: rgba(217,188,125,34); border-color: rgba(217,188,125,150); }"
@@ -377,7 +347,7 @@ class PaimonWhisperPopup(QWidget):
         another.setCursor(Qt.PointingHandCursor)
         another.setFixedHeight(30)
         another.setStyleSheet(
-            f"QPushButton {{ background: rgba(8,14,21,100); border: 1px solid rgba(217,188,125,65); "
+            f"QPushButton {{ background: rgba(158,195,235,18); border: 1px solid rgba(217,188,125,65); "
             f"border-radius: 8px; padding: 2px 12px; color: {theme.TEXT_SOFT}; font-size: 10px; }} "
             f"QPushButton:hover {{ background: rgba(217,188,125,28); color: {theme.GOLD_BRIGHT}; }}"
         )
@@ -456,6 +426,7 @@ class PaimonWhisperPopup(QWidget):
         voice_available: bool = False,
         voice_enabled: bool = True,
     ) -> None:
+        self._fade.stop()
         was_visible = self.isVisible()
         old_geo = self.geometry()
         self.setFixedWidth(470)
@@ -479,8 +450,6 @@ class PaimonWhisperPopup(QWidget):
             # "再听一句" must not replay the entrance slide.  Keep the bottom
             # edge anchored so a taller note grows upward instead of walking
             # down the screen, then clamp it inside the screen.
-            if hasattr(self, "_show_anim"):
-                self._show_anim.stop()
             x = max(geo.left() + 8, min(old_geo.x(), geo.right() - self.width() - 8))
             bottom = old_geo.bottom()
             y = bottom - self.height() + 1
@@ -490,7 +459,6 @@ class PaimonWhisperPopup(QWidget):
             self.show()
             self.raise_()
             self.portrait.start()
-            self.card.start()
             self._auto_timer.start(duration_ms)
             return
         x = geo.right() - self.width() - 14
@@ -500,39 +468,31 @@ class PaimonWhisperPopup(QWidget):
         self.show()
         self.raise_()
         self.portrait.start()
-        self.card.start()
-        op = QPropertyAnimation(self, b"windowOpacity", self)
-        op.setDuration(200)
-        op.setStartValue(0.0)
-        op.setEndValue(1.0)
-        op.start()
-        self._show_anim = op
+        self._fade.setDuration(200)
+        self._fade.setStartValue(0.0)
+        self._fade.setEndValue(1.0)
+        self._fade.start()
         self._auto_timer.start(duration_ms)
 
     def _accept(self) -> None:
         self.accepted.emit()
         self.close()
         self.closed.emit()
-        self.portrait.stop()
-        self.card.stop()
 
     def _fade_close(self) -> None:
         if not self.isVisible():
             return
         self._auto_timer.stop()
-        anim = QPropertyAnimation(self, b"windowOpacity", self)
-        anim.setDuration(180)
-        anim.setStartValue(self.windowOpacity())
-        anim.setEndValue(0.0)
-        anim.finished.connect(self._finish_close)
-        self._close_anim = anim
-        anim.start()
+        self._fade.stop()
+        self._fade.setDuration(180)
+        self._fade.setStartValue(self.windowOpacity())
+        self._fade.setEndValue(0.0)
+        self._fade.start()
 
-    def _finish_close(self) -> None:
-        self.hide()
-        self.portrait.stop()
-        self.card.stop()
-        self.closed.emit()
+    def _finish_fade(self) -> None:
+        if self._fade.endValue() == 0.0:
+            self.close()
+            self.closed.emit()
 
     def enterEvent(self, event) -> None:  # noqa: N802
         self._auto_timer.stop()
@@ -546,5 +506,5 @@ class PaimonWhisperPopup(QWidget):
     def closeEvent(self, event) -> None:  # noqa: N802
         self._auto_timer.stop()
         self.portrait.stop()
-        self.card.stop()
+        self._fade.stop()
         super().closeEvent(event)

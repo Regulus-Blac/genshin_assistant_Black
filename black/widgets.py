@@ -5,20 +5,17 @@ from pathlib import Path
 
 from PyQt5.QtCore import (
     QEasingCurve,
-    QEvent,
     QPoint,
     QPointF,
     QPropertyAnimation,
     QRectF,
     QSize,
     Qt,
-    QTimer,
     pyqtProperty,
     pyqtSignal,
 )
 from PyQt5.QtGui import (
     QColor,
-    QCursor,
     QFont,
     QFontMetrics,
     QLinearGradient,
@@ -31,12 +28,9 @@ from PyQt5.QtGui import (
 )
 from PyQt5.QtWidgets import (
     QAbstractButton,
-    QApplication,
     QFrame,
-    QGraphicsDropShadowEffect,
     QHBoxLayout,
     QLabel,
-    QPushButton,
     QSizePolicy,
     QToolButton,
     QVBoxLayout,
@@ -473,13 +467,16 @@ class StatusChip(QFrame):
         lay.setSpacing(6)
         self.dot = Dot(theme.GREEN, 12)
         self.label = QLabel("待机中")
-        self.label.setStyleSheet(f"color: {theme.MUTED}; font-size: 11px; letter-spacing: 1px;")
+        self._active = None
         lay.addWidget(self.dot)
         lay.addWidget(self.label)
         self.setFixedHeight(26)
 
     def set_status(self, text: str, active: bool) -> None:
         self.label.setText(text)
+        if active == self._active:
+            return
+        self._active = active
         self.dot.set_state(active, theme.GREEN if active else "#77807e")
         self.label.setStyleSheet(f"color: {theme.GOLD if active else theme.MUTED}; font-size: 11px; letter-spacing: 1px;")
 
@@ -630,24 +627,26 @@ class TrayPlayer(QWidget):
         self._playing = False
         self._mode = "sequence"
         self._title = ""
+        self.setObjectName("TrayPlayer")
+        self.setAttribute(Qt.WA_StyledBackground, True)
         self.setFixedWidth(268)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(9, 4, 9, 5)
-        lay.setSpacing(3)
+        lay.setContentsMargins(12, 10, 12, 10)
+        lay.setSpacing(8)
 
         self.title_label = QLabel("未在播放")
-        self.title_label.setStyleSheet(f"font-size: 11px; color: {theme.TEXT};")
-        self.title_label.setFixedWidth(250)
+        self.title_label.setTextFormat(Qt.PlainText)
+        self.title_label.setFixedWidth(244)
         lay.addWidget(self.title_label)
 
         row = QHBoxLayout()
-        row.setSpacing(1)
+        row.setSpacing(5)
         self.prev_btn = IconButton("prev", "上一首", size=12, button_size=26, color=theme.MUTED)
         self.play_btn = IconButton("play", "播放 / 暂停", size=13, button_size=28, color=theme.GOLD)
         self.next_btn = IconButton("next", "下一首", size=12, button_size=26, color=theme.MUTED)
         for btn in (self.prev_btn, self.play_btn, self.next_btn):
             row.addWidget(btn)
-        row.addSpacing(10)
+        row.addStretch(1)
         self.mode_buttons: dict[str, QToolButton] = {}
         for mode, icon_name, tip in self.MODES:
             btn = QToolButton()
@@ -660,31 +659,49 @@ class TrayPlayer(QWidget):
             btn.clicked.connect(lambda _checked=False, m=mode: self.mode_selected.emit(m))
             row.addWidget(btn)
             self.mode_buttons[mode] = btn
-        row.addStretch(1)
         lay.addLayout(row)
 
         self.prev_btn.clicked.connect(self.previous_clicked)
         self.play_btn.clicked.connect(self.play_toggled)
         self.next_btn.clicked.connect(self.next_clicked)
+        self.play_btn.setObjectName("TrayPlay")
+        self._apply_palette()
         self.refresh("", False, "sequence")
 
+    def _apply_palette(self) -> None:
+        self._palette_mode = theme.MODE
+        self.setStyleSheet(f"""
+            QWidget#TrayPlayer {{
+                background: {theme.PANEL2}; border: 1px solid {theme.GOLD_DARK}; border-radius: 10px;
+            }}
+            QLabel {{ color: {theme.TEXT}; font-size: 12px; font-weight: 600; }}
+            QToolButton {{ padding: 0; border-radius: 8px; }}
+            QToolButton:hover {{ background: {theme.PANEL3}; border: 1px solid {theme.GOLD_DARK}; }}
+            QToolButton:checked {{ background: {theme.TEAL}; }}
+            QToolButton#TrayPlay {{ background: {theme.GOLD}; border-radius: 14px; }}
+            QToolButton#TrayPlay:hover {{ background: {theme.GOLD_BRIGHT}; }}
+        """)
+        self.prev_btn.setIcon(theme.icon("prev", theme.TEXT_SOFT, 12))
+        self.next_btn.setIcon(theme.icon("next", theme.TEXT_SOFT, 12))
+
     def refresh(self, title: str, playing: bool, mode: str) -> None:
+        if self._palette_mode != theme.MODE:
+            self._apply_palette()
         self._playing = bool(playing)
         self._title = str(title or "")
         self._mode = mode if mode in self.mode_buttons else "sequence"
         metrics = self.title_label.fontMetrics()
         text = self._title or "未在播放"
-        self.title_label.setText(metrics.elidedText(text, Qt.ElideRight, 246))
+        self.title_label.setText(metrics.elidedText(text, Qt.ElideRight, self.title_label.width()))
         self.title_label.setToolTip(self._title)
-        self.play_btn.setIcon(theme.icon("pause" if playing else "play", theme.GOLD, 13))
+        self.play_btn.setIcon(theme.icon("pause" if playing else "play", theme.INK, 13))
         self.play_btn.setToolTip("暂停" if playing else "播放")
-        labels = {key: tip for key, _icon, tip in self.MODES}
-        for key, btn in self.mode_buttons.items():
-            _mode, icon_name, _tip = next(item for item in self.MODES if item[0] == key)
+        for key, icon_name, tip in self.MODES:
+            btn = self.mode_buttons[key]
             active = key == self._mode
             btn.setChecked(active)
-            btn.setIcon(theme.icon(icon_name, theme.GOLD if active else theme.MUTED, 12))
-            btn.setToolTip(labels[key] + (" · 当前" if active else ""))
+            btn.setIcon(theme.icon(icon_name, theme.INK if active else theme.TEXT_SOFT, 12))
+            btn.setToolTip(tip + (" · 当前" if active else ""))
 
 
 class Divider(QWidget):
@@ -829,179 +846,3 @@ class TitleBar(QWidget):
         if event.button() == Qt.LeftButton:
             self.maximize_toggled.emit()
         super().mouseDoubleClickEvent(event)
-
-
-# ---------------------------------------------------------------------------
-# whisper popup
-# ---------------------------------------------------------------------------
-class WhisperPopup(QWidget):
-    another_requested = pyqtSignal()
-    accepted = pyqtSignal()
-    closed = pyqtSignal()
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
-        self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setAttribute(Qt.WA_ShowWithoutActivating, True)
-        self.setWindowTitle("Black 的低语")
-        self.setFixedWidth(408)
-        self._auto_timer = QTimer(self)
-        self._auto_timer.setSingleShot(True)
-        self._auto_timer.timeout.connect(self._fade_close)
-        self._quote: dict = {}
-        self._build()
-
-    def _build(self) -> None:
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(18, 18, 18, 18)
-        card = QFrame()
-        card.setObjectName("WhisperCard")
-        card.setStyleSheet(
-            """
-            QFrame#WhisperCard {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-                    stop:0 #152130, stop:0.62 #0f1924, stop:1 #0a111a);
-                border: 1px solid rgba(217,188,125,120);
-                border-radius: 14px;
-            }
-            """
-        )
-        shadow = QGraphicsDropShadowEffect(card)
-        shadow.setBlurRadius(40)
-        shadow.setOffset(0, 12)
-        shadow.setColor(QColor(0, 0, 0, 170))
-        card.setGraphicsEffect(shadow)
-        outer.addWidget(card)
-
-        lay = QVBoxLayout(card)
-        lay.setContentsMargins(18, 15, 18, 14)
-        lay.setSpacing(8)
-
-        top = QHBoxLayout()
-        top.setSpacing(10)
-        self.avatar = Avatar("black.png", 44)
-        top.addWidget(self.avatar)
-        names = QVBoxLayout()
-        names.setSpacing(0)
-        self.speaker = QLabel("Black")
-        self.speaker.setStyleSheet(f"font-family: '{theme.SERIF}'; font-size: 16px; font-weight: 600; color: {theme.GOLD};")
-        self.role = QLabel("夜之眷属 · 你的书桌猫")
-        self.role.setStyleSheet(f"font-size: 10px; color: {theme.MUTED};")
-        names.addWidget(self.speaker)
-        names.addWidget(self.role)
-        top.addLayout(names)
-        top.addStretch(1)
-        tag = QLabel("BLACK 的低语")
-        tag.setStyleSheet(
-            f"color: {theme.GOLD_SOFT}; font-family: '{theme.DISPLAY}'; font-size: 9px; letter-spacing: 1px; "
-            "background: rgba(217,188,125,18); border: 1px solid rgba(217,188,125,40); border-radius: 8px; padding: 2px 6px;"
-        )
-        top.addWidget(tag, 0, Qt.AlignTop)
-        close = IconButton("close", "收起", size=12, button_size=22, color=theme.MUTED)
-        close.clicked.connect(self._fade_close)
-        top.addWidget(close, 0, Qt.AlignTop)
-        lay.addLayout(top)
-
-        self.text = QLabel()
-        self.text.setWordWrap(True)
-        self.text.setMinimumHeight(56)
-        self.text.setStyleSheet(
-            f"font-family: '{theme.SERIF}'; font-size: 14px; color: {theme.TEXT}; line-height: 160%;"
-        )
-        lay.addWidget(self.text)
-
-        foot = QHBoxLayout()
-        foot.setContentsMargins(0, 2, 0, 0)
-        foot.setSpacing(8)
-        self.meta = QLabel("每隔一会儿，来和你说句话")
-        self.meta.setStyleSheet(f"font-size: 10px; color: {theme.FAINT};")
-        foot.addWidget(self.meta)
-        foot.addStretch(1)
-        another = QPushButton("再说一句")
-        another.setObjectName("Ghost")
-        another.setCursor(Qt.PointingHandCursor)
-        another.setFixedHeight(30)
-        another.clicked.connect(self.another_requested)
-        okay = QPushButton("收下")
-        okay.setObjectName("Primary")
-        okay.setCursor(Qt.PointingHandCursor)
-        okay.setFixedHeight(30)
-        okay.clicked.connect(self._accept)
-        foot.addWidget(another)
-        foot.addWidget(okay)
-        lay.addLayout(foot)
-
-    def update_quote(self, quote: dict, avatar: str, role: str, accent: str = theme.GOLD) -> None:
-        self._quote = quote
-        self.avatar.set_source(avatar)
-        self.speaker.setText(str(quote.get("speaker", "Black")))
-        self.speaker.setStyleSheet(
-            f"font-family: '{theme.SERIF}'; font-size: 16px; font-weight: 600; color: {accent};"
-        )
-        self.role.setText(role)
-        self.text.setText(str(quote.get("text", "")))
-        self.adjustSize()
-
-    def pop(self, quote: dict, avatar: str, role: str, accent: str = theme.GOLD, duration_ms: int = 18000) -> None:
-        self.update_quote(quote, avatar, role, accent)
-        self.adjustSize()
-        screen = QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
-        geo = screen.availableGeometry()
-        w = max(360, min(430, self.sizeHint().width()))
-        self.setFixedWidth(w)
-        self.adjustSize()
-        h = min(310, self.height())
-        self.setFixedHeight(h)
-        x = geo.right() - self.width() - 12
-        y = geo.bottom() - self.height() - 12
-        self.move(x, y + 14)
-        self.setWindowOpacity(0.0)
-        self.show()
-        self.raise_()
-        from PyQt5.QtCore import QParallelAnimationGroup
-
-        group = QParallelAnimationGroup(self)
-        op = QPropertyAnimation(self, b"windowOpacity", self)
-        op.setDuration(220)
-        op.setStartValue(0.0)
-        op.setEndValue(1.0)
-        mv = QPropertyAnimation(self, b"pos", self)
-        mv.setDuration(300)
-        mv.setStartValue(QPoint(x, y + 14))
-        mv.setEndValue(QPoint(x, y))
-        mv.setEasingCurve(QEasingCurve.OutCubic)
-        group.addAnimation(op)
-        group.addAnimation(mv)
-        group.start()
-        self._show_anim = group
-        self._auto_timer.start(duration_ms)
-
-    def _accept(self) -> None:
-        self.accepted.emit()
-        self.close()
-        self.closed.emit()
-
-    def _fade_close(self) -> None:
-        if not self.isVisible():
-            return
-        self._auto_timer.stop()
-        anim = QPropertyAnimation(self, b"windowOpacity", self)
-        anim.setDuration(180)
-        anim.setStartValue(self.windowOpacity())
-        anim.setEndValue(0.0)
-        anim.finished.connect(self._finish_close)
-        self._close_anim = anim
-        anim.start()
-
-    def _finish_close(self) -> None:
-        self.hide()
-        self.closed.emit()
-
-    def enterEvent(self, event) -> None:  # noqa: N802
-        self._auto_timer.stop()
-        super().enterEvent(event)
-
-    def leaveEvent(self, event) -> None:  # noqa: N802
-        if self.isVisible():
-            self._auto_timer.start(5000)
-        super().leaveEvent(event)

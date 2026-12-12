@@ -12,13 +12,11 @@ from typing import Any
 
 from . import content
 from .levels import (
-    LevelInfo,
     format_duration,
     format_short_duration,
     level_info,
 )
 from .paths import (
-    CHAT_PATH,
     CONFIG_PATH,
     DATA_DIR,
     JOURNAL_DIR,
@@ -756,19 +754,17 @@ class Store:
                 return sub
         return None
 
-    def _day_seconds(self, sub: dict, key: str, now: datetime | None = None) -> int:
-        value = int(sub.get("days", {}).get(key, 0))
-        live = self._live_map(now).get(sub["id"], {})
-        return value + int(live.get(key, 0))
-
-    def _total_seconds(self, sub: dict, now: datetime | None = None) -> int:
-        total = sum(int(v) for v in sub.get("days", {}).values())
-        total += sum(self._live_map(now).get(sub["id"], {}).values())
-        return total
+    @staticmethod
+    def _study_days(sub: dict, live: dict[str, int]) -> set[str]:
+        days = {k for k, v in sub.get("days", {}).items() if int(v) > 0}
+        days.update(k for k, v in live.items() if v > 0)
+        return days
 
     def best_streak(self, sub: dict, now: datetime | None = None) -> int:
-        keys = {k for k, v in sub.get("days", {}).items() if int(v) > 0}
-        keys.update(k for k, v in self._live_map(now).get(sub["id"], {}).items() if v > 0)
+        return self._longest_run(self._study_days(sub, self._live_map(now).get(sub["id"], {})))
+
+    @staticmethod
+    def _longest_run(keys: set[str]) -> int:
         dates = sorted(d for d in (_parse_date(k) for k in keys) if d is not None)
         best = 0
         run = 0
@@ -782,9 +778,8 @@ class Store:
             prev = d
         return best
 
-    def _streak_ending(self, sub: dict, end: date_cls, now: datetime | None = None) -> int:
-        keys = {k for k, v in sub.get("days", {}).items() if int(v) > 0}
-        keys.update(k for k, v in self._live_map(now).get(sub["id"], {}).items() if v > 0)
+    @staticmethod
+    def _streak_ending(keys: set[str], end: date_cls) -> int:
         run = 0
         cur = end
         while cur.isoformat() in keys:
@@ -794,26 +789,34 @@ class Store:
 
     def current_streak(self, sub: dict, now: datetime | None = None) -> int:
         now = now or datetime.now()
-        today = now.date()
-        if self._day_seconds(sub, today.isoformat(), now) > 0:
-            return self._streak_ending(sub, today, now)
-        yesterday = today - timedelta(days=1)
-        if self._day_seconds(sub, yesterday.isoformat(), now) > 0:
-            return self._streak_ending(sub, yesterday, now)
-        return 0
+        days = self._study_days(sub, self._live_map(now).get(sub["id"], {}))
+        return self._current_run(days, now.date())
+
+    @classmethod
+    def _current_run(cls, days: set[str], today: date_cls) -> int:
+        end = today if today.isoformat() in days else today - timedelta(days=1)
+        return cls._streak_ending(days, end)
+
+    def _sessions_by_subject(self, key: str) -> dict[str, list[dict]]:
+        sessions: dict[str, list[dict]] = defaultdict(list)
+        for entry in self.data.get("sessions", []):
+            if entry.get("date") == key:
+                sessions[entry.get("subject_id")].append(entry)
+        return sessions
 
     def subject_info(self, sub: dict, now: datetime | None = None) -> dict:
         now = now or datetime.now()
-        today_key = _today_key(now)
-        today = self._day_seconds(sub, today_key, now)
-        total = self._total_seconds(sub, now)
-        best = self.best_streak(sub, now)
+        sessions = self._sessions_by_subject(_today_key(now))
+        return self._subject_info(sub, now, self._live_map(now).get(sub["id"], {}), sessions[sub["id"]])
+
+    def _subject_info(self, sub: dict, now: datetime, live: dict[str, int], sessions: list[dict]) -> dict:
+        days = self._study_days(sub, live)
+        key = _today_key(now)
+        today = int(sub.get("days", {}).get(key, 0)) + live.get(key, 0)
+        total = sum(int(v) for v in sub.get("days", {}).values()) + sum(live.values())
+        best = self._longest_run(days)
         level = level_info(total, best)
         goal_seconds = max(300, int(sub.get("goal_min", 60)) * 60)
-        sessions = [
-            s for s in self.data.get("sessions", [])
-            if s.get("subject_id") == sub["id"] and s.get("date") == today_key
-        ]
         is_active = self.is_active(sub["id"])
         try:
             color = str(sub.get("color", "#d9bc7d"))
@@ -828,7 +831,7 @@ class Store:
             "note": sub.get("note", ""),
             "today_seconds": today,
             "total_seconds": total,
-            "streak": self.current_streak(sub, now),
+            "streak": self._current_run(days, now.date()),
             "best_streak": best,
             "level": level,
             "goal_seconds": goal_seconds,
@@ -840,7 +843,12 @@ class Store:
 
     def subjects(self, now: datetime | None = None) -> list[dict]:
         now = now or datetime.now()
-        return [self.subject_info(s, now) for s in self.data.get("subjects", [])]
+        live = self._live_map(now)
+        sessions = self._sessions_by_subject(_today_key(now))
+        return [
+            self._subject_info(sub, now, live.get(sub["id"], {}), sessions[sub["id"]])
+            for sub in self.data.get("subjects", [])
+        ]
 
     def add_subject(self, name: str, *, element: str = "dendro", color: str = "#96cc8e", goal_min: int = 60, note: str = "") -> dict:
         name = name.strip()
@@ -896,33 +904,37 @@ class Store:
 
     def total_today(self, now: datetime | None = None) -> int:
         now = now or datetime.now()
-        return sum(self._day_seconds(s, _today_key(now), now) for s in self.data["subjects"])
+        key = _today_key(now)
+        recorded = sum(int(s.get("days", {}).get(key, 0)) for s in self.data["subjects"])
+        return recorded + sum(days.get(key, 0) for days in self._live_map(now).values())
 
     def total_goal_today(self) -> int:
         return sum(max(300, int(s.get("goal_min", 60)) * 60) for s in self.data["subjects"])
 
     def total_all(self, now: datetime | None = None) -> int:
         now = now or datetime.now()
-        return sum(self._total_seconds(s, now) for s in self.data["subjects"])
+        recorded = sum(int(v) for s in self.data["subjects"] for v in s.get("days", {}).values())
+        return recorded + sum(sum(days.values()) for days in self._live_map(now).values())
 
     def overall(self, now: datetime | None = None) -> dict:
         now = now or datetime.now()
-        today = self.total_today(now)
+        subjects = self.subjects(now)
+        today = sum(s["today_seconds"] for s in subjects)
         goal = max(1, self.total_goal_today())
-        running = self.active_subjects()
+        running = [s for s in subjects if s["active"]]
         return {
             "today_seconds": today,
             "today_text": format_duration(today),
             "goal_seconds": goal,
             "goal_progress": min(1.0, today / goal),
-            "total_seconds": self.total_all(now),
+            "total_seconds": sum(s["total_seconds"] for s in subjects),
             "active_name": "、".join(sub["name"] for sub in running) if running else None,
             "active_names": [sub["name"] for sub in running],
             "active_elapsed": max(
-                (self.active_elapsed(now, subject_id=sub["id"]) for sub in running),
+                (sub["live_seconds"] for sub in running),
                 default=0,
             ),
-            "study_count": len([s for s in self.subjects(now) if s["today_seconds"] > 0]),
+            "study_count": sum(s["today_seconds"] > 0 for s in subjects),
             "subject_count": len(self.data["subjects"]),
         }
 
@@ -969,7 +981,6 @@ class Store:
     def exams(self, now: datetime | None = None) -> list[dict]:
         now = now or datetime.now()
         items = [self.exam_info(e, now) for e in self.data.get("exams", [])]
-        fallback = datetime.max
         items.sort(key=lambda x: (_parse_date(x.get("date", "")) or date_cls.max, x.get("time", "00:00")))
         return items
 
@@ -1045,8 +1056,7 @@ class Store:
         now = now or datetime.now()
         ups = []
         changed = False
-        for sub in self.data.get("subjects", []):
-            info = self.subject_info(sub, now)
+        for sub, info in zip(self.data["subjects"], self.subjects(now)):
             seen = int(sub.get("seen_level", info["level"].level))
             if info["level"].level > seen:
                 ups.append(
@@ -1076,28 +1086,30 @@ class Store:
         key = d.isoformat()
         quote = quote or content.daily_quote(key)
         weekday = WEEKDAYS[d.weekday()]
-        subjects = [self.subject_info(s, now) for s in self.data.get("subjects", [])]
+        subjects = self.subjects(now)
+        live = self._live_map(now)
+        daily_sessions = self._sessions_by_subject(key)
 
         total = 0
         rows = []
         details = []
         study_names = []
-        for info in subjects:
-            sub = self.subject(info["id"])
-            day_seconds = self._day_seconds(sub, key, now) if sub else 0
+        goals_done = 0
+        for sub, info in zip(self.data["subjects"], subjects):
+            running = live.get(info["id"], {})
+            day_seconds = int(sub.get("days", {}).get(key, 0)) + running.get(key, 0)
             total += day_seconds
             goal_seconds = info["goal_seconds"]
             pct = min(100, round(day_seconds / goal_seconds * 100)) if goal_seconds else 0
             total_seconds = info["total_seconds"]
-            streak = self._streak_ending(sub, d, now) if sub else 0
-            level = level_info(total_seconds, info["best_streak"])
+            if day_seconds >= goal_seconds:
+                goals_done += 1
+            streak = self._streak_ending(self._study_days(sub, running), d)
+            level = info["level"]
             rows.append(
                 f"| {info['name']} | {format_duration(day_seconds)} | {format_short_duration(total_seconds)} | {streak} 天 | {level.level} | {pct}% |"
             )
-            sessions = [
-                s for s in self.data.get("sessions", [])
-                if s.get("subject_id") == info["id"] and s.get("date") == key
-            ]
+            sessions = daily_sessions[info["id"]]
             if day_seconds > 0:
                 study_names.append(info["name"])
             lines = [
@@ -1125,12 +1137,6 @@ class Store:
             headline = "今天的光已经落在书页上了。稳定的一小段，比完美的一整天更容易坚持。"
         else:
             headline = "今天走了很远。提瓦特的风会记得这段安静而认真的时间。"
-
-        goals_done = 0
-        for info in subjects:
-            sub = self.subject(info["id"])
-            if sub and self._day_seconds(sub, key, now) >= info["goal_seconds"]:
-                goals_done += 1
 
         longest = 0
         longest_name = ""
