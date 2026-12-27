@@ -180,6 +180,22 @@ TAG_LABELS = {
 }
 
 
+def load_collection():
+    from .collection import LIBRARY, library
+
+    QUOTES[:] = [q for q in QUOTES if not q.get("collected")]
+    for name, person in library().items():
+        meta = SPEAKERS.setdefault(name, {"title": "旅途中的新朋友", "color": "#d9bc7d"})
+        for key, item in person["items"].items():
+            if item["kind"] == "立绘":
+                meta.setdefault("avatar", str(LIBRARY / (key + "-small.png")))
+            elif item.get("text"):
+                QUOTES.append(dict(speaker=name, text=item["text"], tags=["default", "focus"], collected=True))
+
+
+load_collection()
+
+
 def _clean(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
@@ -275,13 +291,13 @@ def greeting_sub(now: datetime | None = None, active: bool = False) -> str:
     if now.hour < 5:
         return "提瓦特的星星还亮着。写完这一点，就去睡吧。"
     if now.hour < 11:
-        return "先把最重要的一件事做好，今天就会轻很多。"
+        return "晨风翻开了手札。今天的第一枚路标，想立在哪里？"
     if now.hour < 14:
-        return "吃饱、喝足，再慢慢开始。不急这一小会儿。"
+        return "派蒙提醒你，午饭也算今天的委托。吃饱了再出发吧！"
     if now.hour < 18:
-        return "午后容易走神。要不要先从最简单的十分钟开始？"
+        return "午后的猫尾酒馆有点吵。来尘歌壶，安静读上两页吧。"
     if now.hour < 23:
-        return "今晚的风很适合读书。挑一件，按开始就好。"
+        return "璃月港亮灯了。留一盏给你，今晚想读到哪一页？"
     return "该收尾了。把今天留在手札里，明天再继续。"
 
 

@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 import time
+from tempfile import TemporaryDirectory
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -292,6 +293,35 @@ def safe_filename(name: str, max_len: int = 86) -> str:
     return name[:max_len] or "BGM"
 
 
+def track_name(title: str) -> str:
+    """Keep the song title, region/version and track number when identifiable."""
+    title = re.sub(r"\s*\[BV[\w-]+\]$", "", title.strip())
+    clean = re.sub(r"[\[【](?:无损|Hi-?Res|高音质|完整版|音质|音乐|FLAC|[\s/·+])+[\]】]", "", title, flags=re.I).strip()
+    if not re.search(r"原神|Genshin", clean, re.I):
+        return clean or title
+    region = re.search(r"蒙德|璃月|稻妻|须弥|枫丹|纳塔|至冬|层岩巨渊|渊下宫|龙脊雪山|挪德卡莱|枫丹廷|金苹果群岛", clean)
+    version = re.search(r"(?<!\d)[1-9]\.\d(?!\d)", clean)
+    part = re.search(r"(?:\bp|第)\s*(\d{1,4})(?:[话集P]|[\s._、-])+\s*", clean, re.I)
+    tail = clean[part.end():] if part else clean
+    number = re.search(r"(?:^|[\s】》])(\d{1,4})(?!\.\d)[.、_ -]+\s*(?!\d)", tail)
+    if number:
+        tail = tail[number.end():]
+    elif not part:
+        tail = re.split(r"】|》|\s+-\s+", tail)[-1].strip()
+        if not tail or tail == clean:
+            return clean or title
+    song = re.split(r"(?<=[\u4e00-\u9fff])\s+[A-Za-z]", tail.strip())[0].strip(" ·-《》")
+    if not song:
+        return clean or title
+    parts = [song]
+    for match in (region, version):
+        if match and match.group() not in song:
+            parts.append(match.group())
+    if number or part:
+        parts.append((number or part).group(1).zfill(2))
+    return " · ".join(parts)
+
+
 def _unique_path(folder: Path, name: str, suffix: str) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     base = safe_filename(name)
@@ -363,7 +393,12 @@ def download_audio(url: str, output_dir: str | Path, *, progress: Callable[[int,
     output_dir.mkdir(parents=True, exist_ok=True)
     progress = progress or (lambda p, s: None)
     ffmpeg = ffmpeg_executable()
-    outtmpl = str(output_dir / "%(title).70s [%(id)s].%(ext)s")
+    with TemporaryDirectory(dir=output_dir) as work:
+        return _import_audio(url, output_dir, Path(work), ffmpeg, progress)
+
+
+def _import_audio(url, output_dir, work, ffmpeg, progress):
+    outtmpl = str(work / "audio.%(ext)s")
     opts = {
         "format": "bestaudio/best",
         "outtmpl": outtmpl,
@@ -393,22 +428,14 @@ def download_audio(url: str, output_dir: str | Path, *, progress: Callable[[int,
                 info = ydl.extract_info(url, download=True)
                 if info is None:
                     raise RuntimeError("没有解析到可下载的音频")
-                prepared = Path(ydl.prepare_filename(info)).with_suffix(".mp3")
-                if prepared.exists():
-                    progress(100, "已保存 MP3")
-                    return prepared
-                track_id = str(info.get("id") or "")
-                for candidate in sorted(output_dir.glob("*.mp3"), key=lambda p: p.stat().st_mtime, reverse=True):
-                    if track_id and track_id in candidate.name:
-                        progress(100, "已保存 MP3")
-                        return candidate
-                # The postprocessor may have used a truncated title; fall back to
-                # the newest MP3 if it was written during this call.
-                newest = sorted(output_dir.glob("*.mp3"), key=lambda p: p.stat().st_mtime, reverse=True)
-                if newest:
-                    progress(100, "已保存 MP3")
-                    return newest[0]
-                raise RuntimeError("转换完成后没有找到 MP3 文件")
+                prepared = work / "audio.mp3"
+                if not prepared.is_file():
+                    raise RuntimeError("转换完成后没有找到 MP3 文件")
+                title = str(info.get("title") or info.get("id") or "BGM")
+                target = _unique_path(output_dir, track_name(title), ".mp3")
+                prepared.rename(target)
+                progress(100, "已保存 MP3")
+                return target
         except DownloadError as e:
             message = str(e)
             if attempt < attempts and _retryable(message):
@@ -431,7 +458,7 @@ def convert_local_media(input_path: str | Path, output_dir: str | Path) -> Path:
     if not input_path.exists():
         raise RuntimeError(f"文件不存在：{input_path}")
     ffmpeg = ffmpeg_executable()
-    target = _unique_path(Path(output_dir), input_path.stem, ".mp3")
+    target = _unique_path(Path(output_dir), track_name(input_path.stem), ".mp3")
     cmd = [
         ffmpeg,
         "-y",

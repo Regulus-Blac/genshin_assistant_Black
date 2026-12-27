@@ -298,7 +298,7 @@ class SubjectDialog(GenshinDialog):
         self.goal_spin.setSingleStep(5)
         self.goal_spin.setSuffix(" 分钟")
         self.goal_spin.setValue(int(self.subject.get("goal_min", 60) or 60))
-        self.add_field("每日目标", self.goal_spin, "完成目标会给今天的手札留下一枚小标记；不用太苛刻。")
+        self.add_field("默认每日目标", self.goal_spin, "临时调整请点修习卡片上的目标，次日自动恢复默认值。")
 
         self.note_edit = QLineEdit(str(self.subject.get("note", "")))
         self.note_edit.setPlaceholderText("一句话备忘，例如：真题 · 错题 · 论文")
@@ -418,6 +418,7 @@ class ExamDialog(GenshinDialog):
 
 class ExamDetailDialog(GenshinDialog):
     EDIT_CODE = 2
+    DELETE_CODE = 3
 
     def __init__(self, parent: QWidget | None, exam: dict) -> None:
         super().__init__(parent, "考试倒计时", "把注意力放回今天，数字自然会向前走。", width=420)
@@ -462,16 +463,13 @@ class ExamDetailDialog(GenshinDialog):
         note.setStyleSheet(f"font-size: 11px; color: {theme.TEXT_SOFT};")
         gl.addWidget(note)
         self.body.addWidget(glass)
-        exam_name = str(exam.get("name", ""))
-        if "六级" in exam_name or "CET" in exam_name.upper():
-            self.add_note("日期与时间可在「编辑日期」中修改。六级官方笔试时间为 2026 年 12 月 12 日 15:00–17:25。")
-        else:
-            self.add_note("日期与时间可在「编辑日期」中修改。具体考试时间请以学校或官方通知为准。")
-
+        self.add_note("可编辑考试信息，或从旅行路标中移除这场考试。")
+        delete = self.add_button("删除考试", danger=True)
+        delete.clicked.connect(lambda: self.done(self.DELETE_CODE))
         self.footer.addStretch(1)
         close = self.add_button("关闭")
         close.clicked.connect(self.reject)
-        edit = self.add_button("编辑日期", primary=True)
+        edit = self.add_button("编辑考试", primary=True)
         edit.clicked.connect(lambda: self.done(self.EDIT_CODE))
 
 

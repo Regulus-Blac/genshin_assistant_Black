@@ -50,6 +50,7 @@ from .characters import (
 )
 from .landscape_stage import LandscapeStage
 from .levels import format_duration
+from .media_import import track_name
 from .music_service import MusicEngine
 from .overlay import LevelUpOverlay
 from .pages.chat import ChatPage
@@ -221,7 +222,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(400, self._startup)
 
     # ------------------------------------------------------------------ UI
-    def _build_ui(self) -> None:
+    def _build_ui(self, import_panel=None) -> None:
         central = QWidget()
         self.setCentralWidget(central)
         self.outer = QVBoxLayout(central)
@@ -291,7 +292,7 @@ class MainWindow(QMainWindow):
 
         self.study_page = StudyPage(self.store, self.timer)
         self.journal_page = JournalPage(self.store)
-        self.music_page = MusicPage(self.store, self.music_engine)
+        self.music_page = MusicPage(self.store, self.music_engine, import_panel=import_panel)
         self.chat_page = ChatPage(self.store)
         self.stack = QStackedWidget()
         for page in (self.study_page, self.journal_page, self.music_page, self.chat_page):
@@ -634,7 +635,7 @@ class MainWindow(QMainWindow):
             self._set_stage_quote(
                 {
                     "speaker": "Black",
-                    "text": "初次见面。我是 Black，一只负责看时间、记手札的黑猫。考试卡片的日期可以点开修改——尤其是算法考试那一栏。",
+                    "text": "我是 Black，今天起替你看钟、记手札。点一下修习卡片上的目标，给今天安排一段刚刚好的旅程吧。",
                 }
             )
         if self.store.settings.get("auto_play_bgm") and not self.music_engine.current_playable():
@@ -705,7 +706,7 @@ class MainWindow(QMainWindow):
             return
         files = self.music_page._local_paths
         if files:
-            self.stage.set_track(files[0].stem, "Black 原声 · 点击播放", False)
+            self.stage.set_track(track_name(files[0].stem), "本地曲库 · 点击播放", False)
         else:
             self.stage.set_track("尚未选择乐曲", "去「乐音」选一首", False)
 
@@ -1008,6 +1009,9 @@ class MainWindow(QMainWindow):
         source = self.music_page._queue_source
         query = self.music_page.search_edit.text()
         results = self.music_page._online_tracks
+        panel = self.music_page.import_panel
+        keep_import = panel.busy()
+        self.music_page.shutdown(keep_import=keep_import)
         old_central = self.takeCentralWidget()
         if old_central is not None:
             old_central.hide()
@@ -1015,7 +1019,7 @@ class MainWindow(QMainWindow):
             old_central.deleteLater()
         self._recreate_whisper_popup()
         self._compact = self._narrow = False
-        self._build_ui()
+        self._build_ui(panel if keep_import else None)
         self.music_page._queue_source = source
         self.music_page._refresh_playlists(playlist)
         self.music_page.search_edit.setText(query)

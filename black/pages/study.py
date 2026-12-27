@@ -5,6 +5,7 @@ from PyQt5.QtCore import QPoint, QPointF, QRectF, QSize, Qt, pyqtSignal
 from PyQt5.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import (
     QDialog,
+    QSpinBox,
     QFrame,
     QGraphicsDropShadowEffect,
     QGridLayout,
@@ -20,7 +21,7 @@ from PyQt5.QtWidgets import (
 )
 
 from .. import theme
-from ..dialogs import ConfirmDialog, ExamDetailDialog, ExamDialog, SubjectDialog
+from ..dialogs import GenshinDialog, ConfirmDialog, ExamDetailDialog, ExamDialog, SubjectDialog
 from ..levels import format_duration, format_short_duration
 from ..stage import ElidedLabel
 from ..widgets import Dot, ElementOrb, LevelBadge, ProgressBar
@@ -235,6 +236,7 @@ class SubjectCard(QFrame):
     toggle_requested = pyqtSignal(str)
     edit_requested = pyqtSignal(str)
     delete_requested = pyqtSignal(str)
+    goal_requested = pyqtSignal(str)
 
     def __init__(self, info: dict, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -315,8 +317,11 @@ class SubjectCard(QFrame):
 
         bottom = QHBoxLayout()
         bottom.setSpacing(6)
-        self.today_label = QLabel("今日 0m · 目标 90m")
-        self.today_label.setStyleSheet(f"font-size: 9px; color: {theme.MUTED};")
+        self.today_label = QPushButton()
+        self.today_label.setToolTip("调整今日目标，明天恢复默认")
+        self.today_label.setCursor(Qt.PointingHandCursor)
+        self.today_label.clicked.connect(lambda: self.goal_requested.emit(self.info["id"]))
+        self.today_label.setStyleSheet(f"font-size: 10px; color: {theme.TEAL};")
         bottom.addWidget(self.today_label)
         bottom.addStretch(1)
         self.total_label = QLabel("累计 0h · 连习 0 天")
@@ -363,7 +368,7 @@ class SubjectCard(QFrame):
         self.timer_label.setText(clock_text(info.get("today_seconds", 0)))
         today = info.get("today_seconds", 0)
         goal = info.get("goal_min", 60)
-        self.today_label.setText(f"今日 {format_short_duration(today)} · 目标 {goal}m")
+        self.today_label.setText(f"今日 {format_short_duration(today)} · 目标 {goal}m ✎")
         self.progress.setValue(float(info.get("goal_progress", 0)), animate=False)
         self.progress.set_color(str(info.get("color", theme.GOLD)))
         total = info.get("total_seconds", 0)
@@ -630,7 +635,7 @@ class StudyPage(QWidget):
             empty = QLabel("还没有考试日期。点击「+ 新增考试」，为自己立一个路标。")
             empty.setStyleSheet(f"font-size: 10px; color: {theme.FAINT}; padding: 9px;")
             self.exam_grid.addWidget(empty, 0, 0, 1, cols)
-        for i, exam in enumerate(exams[:6]):
+        for i, exam in enumerate(exams):
             card = ExamCard(exam)
             card.clicked.connect(lambda e=exam: self._open_exam(e))
             card.edit_clicked.connect(lambda e=exam: self._edit_exam(e))
@@ -652,6 +657,7 @@ class StudyPage(QWidget):
             card = SubjectCard(info)
             card.toggle_requested.connect(self._toggle_subject)
             card.edit_requested.connect(self._edit_subject)
+            card.goal_requested.connect(self._today_goal)
             card.delete_requested.connect(self._delete_subject)
             self.cards[info["id"]] = card
             self.grid.addWidget(card, i // cols, i % cols)
@@ -682,7 +688,7 @@ class StudyPage(QWidget):
         if any(info["id"] not in self.cards for info in subjects):
             return False
         exams = self.store.exams()
-        return len(self.exam_cards) == min(len(exams), 6)
+        return len(self.exam_cards) == len(exams)
 
     def _relayout_cards(self) -> None:
         cols = 1 if self._compact else 2
@@ -800,6 +806,29 @@ class StudyPage(QWidget):
             self.rebuild()
             self.data_changed.emit()
 
+    def _today_goal(self, subject_id: str) -> None:
+        sub = self.store.subject(subject_id)
+        if not sub:
+            return
+        from datetime import date
+
+        day = date.today().isoformat()
+        dlg = GenshinDialog(self.window(), "今日修习目标", f"{sub['name']} · {day}")
+        minutes = QSpinBox()
+        minutes.setRange(5, 720)
+        minutes.setSingleStep(5)
+        minutes.setSuffix(" 分钟")
+        minutes.setValue(self.store.goal_for(sub, day))
+        dlg.add_field("只调整这一天", minutes, f"默认每天 {sub['goal_min']} 分钟，明天自动恢复。")
+        dlg.add_button("恢复默认").clicked.connect(lambda: dlg.done(2))
+        dlg.footer.addStretch()
+        dlg.add_button("取消").clicked.connect(dlg.reject)
+        dlg.add_button("保存", primary=True).clicked.connect(dlg.accept)
+        result = dlg.exec_()
+        if result in (QDialog.Accepted, 2):
+            self.store.set_day_goal(subject_id, day, minutes.value() if result == QDialog.Accepted else None)
+            self.data_changed.emit()
+
     def _edit_subject(self, subject_id: str) -> None:
         sub = self.store.subject(subject_id)
         if not sub:
@@ -833,6 +862,14 @@ class StudyPage(QWidget):
         result = dlg.exec_()
         if result == ExamDetailDialog.EDIT_CODE:
             self._edit_exam(exam_info)
+        elif result == ExamDetailDialog.DELETE_CODE:
+            self._delete_exam(exam_info)
+
+    def _delete_exam(self, exam: dict) -> None:
+        if ConfirmDialog.ask(self.window(), "删除考试", f"从旅行路标移除「{exam['name']}」？", "删除", danger=True):
+            self.store.delete_exam(exam["id"])
+            self.rebuild()
+            self.data_changed.emit()
 
     def _edit_exam(self, exam_info: dict) -> None:
         exam = self.store.exam(exam_info.get("id", ""))
@@ -841,16 +878,7 @@ class StudyPage(QWidget):
         dlg = ExamDialog(self.window(), exam)
         dlg.exec_()
         if dlg.delete_requested:
-            if ConfirmDialog.ask(
-                self.window(),
-                "删除考试",
-                f"确定删除「{exam.get('name', '这场考试')}」吗？倒计时会从路标上移除。",
-                "删除",
-                danger=True,
-            ):
-                self.store.delete_exam(exam["id"])
-                self.rebuild()
-                self.data_changed.emit()
+            self._delete_exam(exam)
             return
         if dlg.result_data:
             self.store.save_exam(dlg.result_data)

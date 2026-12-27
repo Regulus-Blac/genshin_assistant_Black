@@ -271,16 +271,8 @@ class CollectionDialog(GenshinDialog):
         self.accept()
 
 
-class MusicImportDialog(GenshinDialog):
-    imported = pyqtSignal(str)
-
-    def __init__(self, parent, store: Store) -> None:
-        super().__init__(
-            parent,
-            "导入音乐",
-            "从 Bilibili 或任意 yt-dlp 支持的视频链接获取音频，保存到本地曲库。",
-            width=650,
-        )
+class _ImportControls:
+    def setup_import(self, store: Store) -> None:
         self.store = store
         self._search_worker: SearchThread | None = None
         self._probe_worker: ProbeThread | None = None
@@ -310,7 +302,7 @@ class MusicImportDialog(GenshinDialog):
         search_row = QHBoxLayout()
         search_row.setSpacing(6)
         self.query_edit = QLineEdit()
-        self.query_edit.setPlaceholderText("搜索 B 站，例如：原神 OST / 久石让 / 钢琴")
+        self.query_edit.setPlaceholderText("搜索 B 站视频或合集")
         self.query_edit.returnPressed.connect(self._search)
         search_row.addWidget(self.query_edit, 1)
         self.search_btn = QPushButton("搜索 B 站")
@@ -342,7 +334,7 @@ class MusicImportDialog(GenshinDialog):
         line = QFrame()
         line.setFixedHeight(1)
         line.setStyleSheet(f"background: {theme.mix(theme.GOLD, theme.PANEL, 0.7).name()}; border: none;")
-        self.body.addWidget(line)
+        self.body.insertWidget(2, line)
 
         # direct URL
         link_row = QHBoxLayout()
@@ -363,9 +355,9 @@ class MusicImportDialog(GenshinDialog):
         self.local_btn.setFixedHeight(34)
         self.local_btn.clicked.connect(self._convert_local)
         link_row.addWidget(self.local_btn)
-        self.body.addLayout(link_row)
+        self.body.insertLayout(2, link_row)
 
-        path_label = QLabel(f"保存到本地曲库：{output_dir}")
+        self.path_label = path_label = QLabel(f"保存到本地曲库：{output_dir}")
         path_label.setWordWrap(True)
         path_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         path_label.setStyleSheet(f"font-size: 9px; color: {theme.FAINT};")
@@ -379,15 +371,12 @@ class MusicImportDialog(GenshinDialog):
         self.status.setStyleSheet(f"font-size: 9px; color: {theme.FAINT};")
         self.body.addWidget(self.status)
 
-        self.footer.addStretch(1)
-        close = self.add_button("关闭")
-        close.clicked.connect(self.reject)
         if not ready:
             for w in (self.search_btn, self.import_selected_btn, self.url_btn, self.local_btn):
                 w.setEnabled(False)
 
     def _set_busy(self, busy: bool, label: str = "") -> None:
-        for widget in (self.search_btn, self.import_selected_btn, self.url_btn, self.local_btn):
+        for widget in (self.search_btn, self.import_selected_btn, self.url_btn, self.local_btn, self.query_edit, self.url_edit, self.results):
             widget.setEnabled(not busy)
         if label:
             self.status.setText(label)
@@ -404,7 +393,6 @@ class MusicImportDialog(GenshinDialog):
         worker = SearchThread(query, self)
         worker.ok.connect(self._on_search_ok)
         worker.failed.connect(self._on_search_failed)
-        worker.finished.connect(lambda: self._set_busy(False))
         self._search_worker = worker
         worker.start()
 
@@ -417,7 +405,10 @@ class MusicImportDialog(GenshinDialog):
             item.setSizeHint(QSize(100, 52))
             item.setToolTip(f"{r.title}\n{r.author} · {r.duration}")
             self.results.addItem(item)
-            self.results.setItemWidget(item, ImportRow(r.title, f"{r.author}  ·  {r.duration}"))
+            row = ImportRow(r.title, f"{r.author}  ·  {r.duration}")
+            row.check.hide()
+            row.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+            self.results.setItemWidget(item, row)
         if results:
             self.results.setCurrentRow(0)
             self.status.setText(f"找到 {len(results)} 条，双击或点击下方按钮下载。")
@@ -459,7 +450,6 @@ class MusicImportDialog(GenshinDialog):
         worker = ProbeThread(url, self)
         worker.ok.connect(lambda data: self._on_probed(url, data))
         worker.failed.connect(lambda message: self._on_probe_failed(url, message))
-        worker.finished.connect(lambda: self._set_busy(False))
         self._probe_worker = worker
         worker.start()
 
@@ -468,7 +458,7 @@ class MusicImportDialog(GenshinDialog):
         if data.get("kind") == "collection" and len(entries) > 1:
             dialog = CollectionDialog(self, data)
             if dialog.exec_() != QDialog.Accepted or not dialog.selected_urls:
-                self.status.setText("已取消，没有下载。")
+                self._set_busy(False, "已取消，没有下载。")
                 return
             self._start_import(dialog.selected_urls)
             return
@@ -495,7 +485,6 @@ class MusicImportDialog(GenshinDialog):
         worker.done.connect(self._on_done)
         worker.failed.connect(self._on_failed)
         worker.skipped.connect(self._on_skipped)
-        worker.finished.connect(lambda: self._set_busy(False))
         self._import_worker = worker
         worker.start()
 
@@ -511,8 +500,8 @@ class MusicImportDialog(GenshinDialog):
             self.status.setText(f"已保存：{Path(paths[0]).name}")
         else:
             self.status.setText(f"已保存 {len(paths)} 首，最后一首：{Path(paths[-1]).name}")
-        for path in paths:
-            self.imported.emit(path)
+        if paths:
+            self.imported.emit(paths[-1])
         self._set_busy(False)
 
     def _on_skipped(self, message: str) -> None:
@@ -540,7 +529,6 @@ class MusicImportDialog(GenshinDialog):
         worker = ConvertThread(Path(path), self.output_dir, self)
         worker.done.connect(lambda p: self._on_done([p]))
         worker.failed.connect(self._on_failed)
-        worker.finished.connect(lambda: self._set_busy(False))
         self._convert_worker = worker
         worker.start()
 
@@ -556,6 +544,40 @@ class MusicImportDialog(GenshinDialog):
                 if worker.isRunning():
                     worker.setParent(None)
                     _ORPHAN_THREADS.append(worker)
+
+
+
+class MusicImportPanel(QWidget, _ImportControls):
+    def sizeHint(self):
+        return QSize(420, 285)
+
+    def busy(self):
+        return any(w and w.isRunning() for w in (
+            self._search_worker, self._probe_worker, self._import_worker, self._convert_worker
+        ))
+
+    imported = pyqtSignal(str)
+
+    def __init__(self, store: Store):
+        super().__init__()
+        self.body = QVBoxLayout(self)
+        self.body.setContentsMargins(0, 8, 0, 0)
+        self.body.setSpacing(6)
+        self.setup_import(store)
+        self.results.setMinimumHeight(86)
+        self.path_label.hide()
+        self.hint.setToolTip(str(self.output_dir))
+        self.hint.setText("搜索 B 站或粘贴链接，合集可多选。新曲目自动整理文件名，导入不会打断播放。")
+
+
+class MusicImportDialog(GenshinDialog, _ImportControls):
+    imported = pyqtSignal(str)
+
+    def __init__(self, parent, store: Store):
+        super().__init__(parent, "导入音乐", "搜索、粘贴链接或转换本地文件。", width=650)
+        self.setup_import(store)
+        self.footer.addStretch(1)
+        self.add_button("关闭").clicked.connect(self.reject)
 
     def done(self, result: int) -> None:
         self._wait_workers()

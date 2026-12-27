@@ -190,7 +190,7 @@ class CharacterPickerDialog(GenshinDialog):
         super().__init__(
             parent,
             "看板角色",
-            "选一位陪你坐在书桌边的提瓦特来客，也可以为她换一幅立绘。",
+            "选一位陪你坐在书桌边的提瓦特来客，再挑一幅喜欢的立绘。",
             width=720,
         )
         self.store = store
@@ -298,10 +298,7 @@ class CharacterPickerDialog(GenshinDialog):
     def _build(self) -> None:
         chars = all_characters()
         looks = sum(len(c.get("looks", [])) for c in chars)
-        intro = QLabel(
-            f"当前共 {len(chars)} 位角色、{looks} 幅看板立绘。角色只改变左侧视觉与称呼，"
-            "Black 仍然是替你计时、写手札、偶尔说几句的那只黑猫。"
-        )
+        self.intro = intro = QLabel(f"当前共 {len(chars)} 位角色、{looks} 幅看板立绘。挑一位今天的同行者吧。")
         intro.setWordWrap(True)
         intro.setStyleSheet(f"font-size: 10px; color: {theme.MUTED};")
         self.body.addWidget(intro)
@@ -332,11 +329,7 @@ class CharacterPickerDialog(GenshinDialog):
         self._group = QButtonGroup(self)
         self._group.setExclusive(True)
         for meta in chars:
-            tile = CharacterTile(meta)
-            self._tiles[meta["id"]] = tile
-            self._group.addButton(tile)
-            tile.clicked.connect(lambda _checked=False, cid=meta["id"]: self._select_character(cid))
-            tile.order_requested.connect(self._reorder)
+            self._add_tile(meta)
         for c in range(4):
             grid.setColumnStretch(c, 1)
         self.empty_hint = QLabel("没有找到匹配的角色，换个关键词试试。")
@@ -414,25 +407,60 @@ class CharacterPickerDialog(GenshinDialog):
         self.body.addWidget(self.art_frame)
 
         note = QLabel(
-            "角色与立绘来自 GitHub HoYo-Assets、Enka Network 与工作区素材，仅供个人本地看板。"
-            "想加入自己收集的图：把图片放进 data/art_extra/<角色 id>/，在 manifest.json 里登记，"
-            "或运行 python tools/fetch_popular_art.py --list 查看角色 id。"
+            "想邀请新伙伴？打开「角色资源」，填写名字并收录一幅立绘。语音和台词可在设置中选择对应的悄悄话角色。"
         )
         note.setWordWrap(True)
         note.setStyleSheet(f"font-size: 9px; color: {theme.FAINT};")
         self.body.addWidget(note)
 
+        self.add_button("角色资源").clicked.connect(self._resources)
         self.footer.addStretch(1)
         cancel = self.add_button("取消")
         cancel.clicked.connect(self.reject)
-        apply = self.add_button("就是她了", primary=True)
-        apply.clicked.connect(self._apply)
+        self.apply_btn = self.add_button("邀请同行", primary=True)
+        self.apply_btn.clicked.connect(self._apply)
 
         self._tiles[self._selected_id].setChecked(True)
         self._refresh_looks()
         self._tiles[self._selected_id].set_look(self._selected_look)
         self._rebuild_grid()
         self._ensure_visible(self._selected_id)
+
+    def _add_tile(self, meta):
+        tile = CharacterTile(meta)
+        self._tiles[meta["id"]] = tile
+        self._group.addButton(tile)
+        tile.clicked.connect(lambda _checked=False, cid=meta["id"]: self._select_character(cid))
+        tile.order_requested.connect(self._reorder)
+
+    def _resources(self):
+        from .characters import refresh_gallery
+        from .resource_dialog import ResourceDialog
+        from .whispers import refresh_collection
+
+        dialog = ResourceDialog(self, self._metas[self._selected_id]["name"])
+        dialog.exec_()
+        dialog.deleteLater()
+        if not dialog.changed:
+            return
+        refresh_gallery()
+        refresh_collection()
+        for meta in all_characters():
+            cid = meta["id"]
+            self._metas[cid] = meta
+            if cid not in self._tiles:
+                self._add_tile(meta)
+                self._order.append(cid)
+            else:
+                tile = self._tiles[cid]
+                tile.meta = meta
+                tile._count = len(meta["looks"])
+                tile.update()
+        count = sum(len(meta["looks"]) for meta in self._metas.values())
+        self.intro.setText(f"当前共 {len(self._metas)} 位角色、{count} 幅看板立绘。挑一位今天的同行者吧。")
+        self.search_edit.clear()
+        self._rebuild_grid()
+        self._refresh_looks()
 
     def _filter(self, text: str) -> None:
         self._query = text.strip().lower()
@@ -487,6 +515,9 @@ class CharacterPickerDialog(GenshinDialog):
 
     def _refresh_looks(self) -> None:
         meta = get_character(self._selected_id)
+        male = "那维莱特 莱欧斯利 钟离 魈 流浪者 赛诺 提纳里 枫原万叶 温迪 达达利亚 阿贝多 迪卢克 凯亚 班尼特 重云 行秋 雷泽 神里绫人".split()
+        pronoun = meta.get("pronoun", "他" if meta["name"] in male else "她")
+        self.apply_btn.setText(f"就是{pronoun}了" if pronoun else "邀请同行")
         self._clear_look_buttons()
         looks = meta.get("looks", [])
         self._selected_look = get_look(meta, self._selected_look)["id"]

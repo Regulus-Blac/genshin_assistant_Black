@@ -86,6 +86,13 @@ _BY_SPEAKER = {item["speaker"]: item for item in WHISPER_AVATARS}
 _DEFAULT = _BY_SPEAKER.get("派蒙") or (WHISPER_AVATARS[0] if WHISPER_AVATARS else None)
 
 
+def refresh_collection():
+    content.load_collection()
+    WHISPER_AVATARS[:] = _build()
+    _BY_SPEAKER.clear()
+    _BY_SPEAKER.update((item["speaker"], item) for item in WHISPER_AVATARS)
+
+
 def get_whisper_avatar(speaker: str | None) -> dict:
     if speaker and speaker in _BY_SPEAKER:
         return _BY_SPEAKER[speaker]

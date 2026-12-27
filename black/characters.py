@@ -10,6 +10,7 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
+from .collection import add_looks
 from .paths import ASSETS, DATA_DIR, IMAGES
 
 DEFAULT_CHARACTER_ID = "vodyanitsa"
@@ -109,6 +110,7 @@ def _manifest() -> dict:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
             if data.get("characters"):
+                add_looks(data["characters"])
                 return data
         except Exception:
             pass
@@ -118,6 +120,11 @@ def _manifest() -> dict:
 @lru_cache(maxsize=1)
 def _by_id() -> dict[str, dict]:
     return {c["id"]: c for c in _manifest().get("characters", [])}
+
+
+def refresh_gallery():
+    _manifest.cache_clear()
+    _by_id.cache_clear()
 
 
 def all_characters() -> list[dict]:

@@ -816,7 +816,7 @@ class Store:
         total = sum(int(v) for v in sub.get("days", {}).values()) + sum(live.values())
         best = self._longest_run(days)
         level = level_info(total, best)
-        goal_seconds = max(300, int(sub.get("goal_min", 60)) * 60)
+        goal_seconds = self.goal_for(sub, key) * 60
         is_active = self.is_active(sub["id"])
         try:
             color = str(sub.get("color", "#d9bc7d"))
@@ -827,7 +827,7 @@ class Store:
             "name": sub.get("name", "未命名"),
             "element": sub.get("element", "anemo"),
             "color": color,
-            "goal_min": int(sub.get("goal_min", 60)),
+            "goal_min": goal_seconds // 60,
             "note": sub.get("note", ""),
             "today_seconds": today,
             "total_seconds": total,
@@ -908,8 +908,24 @@ class Store:
         recorded = sum(int(s.get("days", {}).get(key, 0)) for s in self.data["subjects"])
         return recorded + sum(days.get(key, 0) for days in self._live_map(now).values())
 
-    def total_goal_today(self) -> int:
-        return sum(max(300, int(s.get("goal_min", 60)) * 60) for s in self.data["subjects"])
+    @staticmethod
+    def goal_for(sub: dict, key: str) -> int:
+        return int(sub.get("day_goals", {}).get(key, sub.get("goal_min", 60)))
+
+    def set_day_goal(self, subject_id: str, key: str, minutes: int | None) -> None:
+        sub = self.subject(subject_id)
+        if sub is None or not _parse_date(key):
+            raise ValueError("修习方向或日期无效")
+        goals = sub.setdefault("day_goals", {})
+        if minutes is None:
+            goals.pop(key, None)
+        else:
+            goals[key] = max(5, min(720, int(minutes)))
+        self.save()
+
+    def total_goal_today(self, now: datetime | None = None) -> int:
+        key = _today_key(now or datetime.now())
+        return sum(self.goal_for(s, key) * 60 for s in self.data["subjects"])
 
     def total_all(self, now: datetime | None = None) -> int:
         now = now or datetime.now()
@@ -920,7 +936,7 @@ class Store:
         now = now or datetime.now()
         subjects = self.subjects(now)
         today = sum(s["today_seconds"] for s in subjects)
-        goal = max(1, self.total_goal_today())
+        goal = max(1, self.total_goal_today(now))
         running = [s for s in subjects if s["active"]]
         return {
             "today_seconds": today,
@@ -1099,7 +1115,7 @@ class Store:
             running = live.get(info["id"], {})
             day_seconds = int(sub.get("days", {}).get(key, 0)) + running.get(key, 0)
             total += day_seconds
-            goal_seconds = info["goal_seconds"]
+            goal_seconds = self.goal_for(sub, key) * 60
             pct = min(100, round(day_seconds / goal_seconds * 100)) if goal_seconds else 0
             total_seconds = info["total_seconds"]
             if day_seconds >= goal_seconds:
@@ -1115,7 +1131,7 @@ class Store:
             lines = [
                 f"### {info['name']} · Lv.{level.level} {level.title}",
                 "",
-                f"- 今日：**{format_duration(day_seconds)}**（目标 {info['goal_min']} 分钟 · {pct}%）",
+                f"- 今日：**{format_duration(day_seconds)}**（目标 {goal_seconds // 60} 分钟 · {pct}%）",
                 f"- 累计：{format_duration(total_seconds)}",
                 f"- 连续修习：{streak} 天",
             ]

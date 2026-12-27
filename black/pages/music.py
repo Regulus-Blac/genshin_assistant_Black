@@ -6,7 +6,7 @@ from pathlib import Path
 from PyQt5.QtCore import QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, pyqtSignal
 from PyQt5.QtGui import (
     QColor, QCursor, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient,
-    QTextLayout, QTextOption,
+    QTextLayout, QTextOption, QKeySequence,
 )
 from PyQt5.QtWidgets import (
     QSizePolicy,
@@ -22,6 +22,7 @@ from PyQt5.QtWidgets import (
     QMenu,
     QPushButton,
     QSlider,
+    QShortcut,
     QStyle,
     QStyledItemDelegate,
     QTabWidget,
@@ -32,10 +33,11 @@ from PyQt5.QtWidgets import (
 
 from .. import theme
 from ..dialogs import ConfirmDialog, GenshinDialog, InputDialog, NoticeDialog
+from ..media_import import track_name
 from ..music_service import MusicEngine, Playable, SearchThread, Track, save_track_to_folder, scan_folder
 from ..stage import ElidedLabel
 from ..widgets import IconButton
-from .music_import import MusicImportDialog
+from .music_import import MusicImportPanel
 
 _ORPHAN_SEARCHES: list[SearchThread] = []
 
@@ -559,10 +561,11 @@ class PlaylistAddDialog(GenshinDialog):
 
 
 class MusicPage(QWidget):
-    def __init__(self, store, engine: MusicEngine, parent: QWidget | None = None) -> None:
+    def __init__(self, store, engine: MusicEngine, parent: QWidget | None = None, *, import_panel=None) -> None:
         super().__init__(parent)
         self.store = store
         self.engine = engine
+        self.import_panel = import_panel or MusicImportPanel(store)
         self._seeking = False
         self._search_thread: SearchThread | None = None
         self._copy_thread: _CopyTrackThread | None = None
@@ -620,13 +623,13 @@ class MusicPage(QWidget):
         title_box.addWidget(sub)
         header.addLayout(title_box)
         header.addStretch(1)
-        self.import_quick = QPushButton("导入音乐")
-        self.import_quick.setObjectName("Ghost")
-        self.import_quick.setCursor(Qt.PointingHandCursor)
-        self.import_quick.setFixedHeight(30)
-        self.import_quick.setToolTip("从 Bilibili 链接或搜索下载并转为 MP3")
-        self.import_quick.clicked.connect(self.open_import_dialog)
-        header.addWidget(self.import_quick, 0, Qt.AlignBottom)
+        self.online_quick = QPushButton("在线试听")
+        self.online_quick.setObjectName("Ghost")
+        self.online_quick.setCursor(Qt.PointingHandCursor)
+        self.online_quick.setFixedHeight(30)
+        self.online_quick.setToolTip("搜索在线曲目并试听")
+        self.online_quick.clicked.connect(self.open_online)
+        header.addWidget(self.online_quick, 0, Qt.AlignBottom)
         self.folder_quick = QPushButton("打开音乐文件夹")
         self.folder_quick.setObjectName("Ghost")
         self.folder_quick.setCursor(Qt.PointingHandCursor)
@@ -718,7 +721,16 @@ class MusicPage(QWidget):
         self.play_btn.setCursor(Qt.PointingHandCursor)
         self.play_btn.setToolTip("播放 / 暂停")
         self.play_btn.clicked.connect(self.toggle_playback)
+        for key, action in (("Ctrl+Space", self.toggle_playback), ("Ctrl+Left", self.previous_track),
+                            ("Ctrl+Right", self.next_track), ("Alt+Left", lambda: self._skip(-5000)),
+                            ("Alt+Right", lambda: self._skip(5000))):
+            shortcut = QShortcut(QKeySequence(key), self)
+            shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+            shortcut.activated.connect(action)
+        self.progress.setToolTip("点击或拖动定位 · Alt + ← / → 跳转五秒")
         self.next_btn = IconButton("next", "下一首", size=14, button_size=30, color=theme.MUTED)
+        self.prev_btn.setToolTip("上一首 · Ctrl + ←")
+        self.next_btn.setToolTip("下一首 · Ctrl + →")
         self.prev_btn.clicked.connect(self.previous_track)
         self.next_btn.clicked.connect(self.next_track)
         controls.addStretch(1)
@@ -976,7 +988,13 @@ class MusicPage(QWidget):
         ltl.addLayout(local_foot)
         self.tabs.addTab(local_tab, "本地曲库")
 
+        self.import_panel.imported.connect(self._on_imported)
+        self.tabs.addTab(self.import_panel, "导入音乐")
+        self.online_dialog = GenshinDialog(self, "在线试听", "双击曲目试听，关闭此窗口后仍可继续播放。", width=660)
         online_tab = QWidget()
+        self.online_dialog.body.addWidget(online_tab, 1)
+        self.online_dialog.footer.addStretch()
+        self.online_dialog.add_button("关闭").clicked.connect(self.online_dialog.close)
         otl = QVBoxLayout(online_tab)
         otl.setContentsMargins(0, 8, 0, 0)
         otl.setSpacing(6)
@@ -1039,7 +1057,7 @@ class MusicPage(QWidget):
         self.cache_hint.setStyleSheet(f"font-size: 9px; color: {theme.GOLD_SOFT};")
         online_foot.addWidget(self.cache_hint)
         otl.addLayout(online_foot)
-        self.tabs.addTab(online_tab, "在线寻音")
+        self.online_list.setMinimumHeight(200)
         root.addWidget(self.tabs, 1)
 
     def resizeEvent(self, event) -> None:
@@ -1280,6 +1298,7 @@ class MusicPage(QWidget):
             title = str(entry.get("title") or (Path(str(entry.get("path", ""))).stem if kind == "local" else "在线曲目"))
             if kind == "local":
                 path = Path(str(entry.get("path", "")))
+                title = track_name(title)
                 subtitle = "本地曲库"
                 badge = path.suffix.lstrip(".").upper() or "LOCAL"
                 color = theme.GOLD_SOFT
@@ -1394,7 +1413,7 @@ class MusicPage(QWidget):
         return {
             "kind": "local",
             "path": str(path),
-            "title": path.stem,
+            "title": track_name(path.stem),
             "subtitle": "本地曲库",
         }
 
@@ -1422,7 +1441,7 @@ class MusicPage(QWidget):
             if not path.is_file():
                 return None
             return Playable(
-                title=str(entry.get("title") or path.stem),
+                title=track_name(str(entry.get("title") or path.stem)),
                 subtitle=str(entry.get("subtitle") or "本地曲库"),
                 path=path,
             )
@@ -1460,7 +1479,7 @@ class MusicPage(QWidget):
 
     def _local_playables(self) -> list[Playable]:
         return [
-            Playable(title=p.stem, subtitle="本地曲库", path=p)
+            Playable(title=track_name(p.stem), subtitle="本地曲库", path=p)
             for p in (self._local_visible or self._local_paths)
         ]
 
@@ -1716,6 +1735,9 @@ class MusicPage(QWidget):
     # ------------------------------------------------------------------ local
     def load_local(self, *, initial: bool = False) -> None:
         folder = str(self.store.settings.get("music_folder", "") or "")
+        self.import_panel.output_dir = Path(folder)
+        self.import_panel.hint.setToolTip(folder)
+        self.import_panel.path_label.setText(f"保存到本地曲库：{folder}")
         self.folder_label.setText(folder)
         self.folder_label.setToolTip(folder)
         paths = scan_folder(folder)
@@ -1729,9 +1751,9 @@ class MusicPage(QWidget):
         self._local_paths = paths
         self._refresh_local_list()
         if paths and not self.engine.current_playable():
-            self.now_title.setText(paths[0].stem)
+            self.now_title.setText(track_name(paths[0].stem))
             self.now_sub.setText("本地曲库 · 双击曲目开始播放")
-            self.album.set_track(paths[0].stem, False)
+            self.album.set_track(track_name(paths[0].stem), False)
         if paths and initial and not self.engine.current_playable() and self.store.settings.get("auto_play_bgm"):
             self._queue_source = ("local",)
             self.engine.play_queue(self._local_playables(), 0)
@@ -1764,7 +1786,7 @@ class MusicPage(QWidget):
             item.setData(Qt.UserRole, str(p))
             subtitle = "Black 原声 · 环境乐" if "assets" in str(p).lower() else str(p.parent.name)
             TrackDelegate.prepare(
-                item, f"local:{p}", p.stem, subtitle, p.suffix.lstrip(".").upper(),
+                item, f"local:{p}", track_name(p.stem), subtitle, p.suffix.lstrip(".").upper(),
                 theme.TEAL, _file_size(p), sorting,
             )
             if sorting:
@@ -1829,22 +1851,16 @@ class MusicPage(QWidget):
         else:
             self.choose_folder()
 
-    def open_import_dialog(self) -> None:
-        dialog = MusicImportDialog(self.window(), self.store)
-        dialog.imported.connect(self._on_imported)
-        dialog.exec_()
+    def open_online(self) -> None:
+        self.online_dialog.show()
+        self.online_dialog.raise_()
+        self.search_edit.setFocus()
 
     def _on_imported(self, path: str) -> None:
-        self.load_local(initial=False)
-        self.tabs.setCurrentIndex(1)
-        try:
-            index = self._local_visible.index(Path(path))
-        except ValueError:
-            return
-        self._queue_source = ("local",)
-        self.engine.play_queue(self._local_playables(), index)
-        self._select_local_index(index)
-        self._update_queue_label()
+        # Scan once per batch. Keep the current queue and playback position.
+        self.load_local()
+        if Path(path) in self._local_visible:
+            self._select_local_index(self._local_visible.index(Path(path)))
 
     def _select_local_index(self, index: int) -> None:
         if 0 <= index < self.local_list.count():
@@ -1943,12 +1959,12 @@ class MusicPage(QWidget):
         self.online_download_btn.setEnabled(False)
         self.search_status.setText(f"正在把「{track.title}」保存到本地曲库…")
         thread = _CopyTrackThread(track, folder, self)
-        thread.done.connect(lambda path: self._on_online_saved(path, track))
+        thread.done.connect(self._on_online_saved)
         thread.failed.connect(self._on_online_save_failed)
         self._copy_thread = thread
         thread.start()
 
-    def _on_online_saved(self, path: str, track: Track) -> None:
+    def _on_online_saved(self, path: str) -> None:
         self.online_download_btn.setEnabled(True)
         self.search_status.setText(f"已保存到本地曲库：{Path(path).name}")
         self.load_local(initial=False)
@@ -1967,7 +1983,7 @@ class MusicPage(QWidget):
         self._sync_playback()
         self.play_btn.setIcon(theme.icon("pause" if playing else "play", "#1c1810", 17))
         self.album.set_playing(playing)
-        self.play_btn.setToolTip("暂停" if playing else "播放")
+        self.play_btn.setToolTip(("暂停" if playing else "播放") + " · Ctrl + 空格")
         if playing:
             self.status_label.setText("正在播放")
             self.status_label.setStyleSheet(f"font-size: 10px; color: {theme.TEAL};")
@@ -2054,9 +2070,11 @@ class MusicPage(QWidget):
                 self._reveal_current()
 
     def _reveal_current(self) -> None:
-        view = self._track_views[self.tabs.currentIndex()]
+        if self.tabs.currentIndex() == 2 and not self.online_dialog.isVisible():
+            return
+        view = self.online_list if self.online_dialog.isVisible() else self._track_views[self.tabs.currentIndex()]
         key = view.itemDelegate().current_key
-        if not key or not view.count() or not self._queue_matches_tab():
+        if not key or not view.count():
             return
         model = view.model()
         matches = model.match(model.index(0, 0), TrackDelegate.KeyRole, key, 1, Qt.MatchExactly)
@@ -2146,12 +2164,16 @@ class MusicPage(QWidget):
             self._reveal_current()
         self._update_mode_buttons()
 
+    def _skip(self, offset: int) -> None:
+        player = self.engine.player
+        if player.isSeekable():
+            self.engine.seek(max(0, min(player.duration(), player.position() + offset)))
+
     def previous_track(self) -> None:
-        if self.engine.queue and self._queue_matches_tab():
+        if self.engine.queue:
             self.engine.previous()
-            return
-        if not self._start_current_tab() and self.engine.queue:
-            self.engine.previous()
+        else:
+            self._start_current_tab()
 
     def start_default(self) -> None:
         if self._start_current_tab():
@@ -2160,28 +2182,22 @@ class MusicPage(QWidget):
         self.engine.ensure_playing(folder)
 
     def toggle_playback(self) -> None:
-        # A playing song must always be pausable, even if the player queue came
-        # from another tab (or from the tray menu).  Only a *stopped* player
-        # switches over to the list currently on screen.
-        if self.engine.is_playing() or (self.engine.current_playable() and self._queue_matches_tab()):
+        if self.engine.current_playable():
             self.engine.toggle()
-            return
-        if not self._start_current_tab():
-            if self.engine.current_playable():
-                self.engine.toggle()
-            else:
-                # Nothing playable on this tab (e.g. an empty playlist):
-                # fall back to the local library instead of doing nothing.
-                self.start_default()
+        else:
+            self.start_default()
 
     def next_track(self) -> None:
-        if self.engine.queue and self._queue_matches_tab():
+        if self.engine.queue:
             self.engine.next()
-            return
-        if not self._start_current_tab() and self.engine.queue:
-            self.engine.next()
+        else:
+            self._start_current_tab()
 
-    def shutdown(self) -> None:
+    def shutdown(self, keep_import=False) -> None:
+        if keep_import:
+            self.import_panel.imported.disconnect(self._on_imported)
+        else:
+            self.import_panel._wait_workers()
         for worker in (self._search_thread, getattr(self, "_copy_thread", None)):
             if worker and worker.isRunning():
                 worker.wait(1500)

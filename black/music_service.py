@@ -332,6 +332,7 @@ class MusicEngine(QObject):
     def __init__(self, parent: QObject | None = None, volume: int = 42) -> None:
         super().__init__(parent)
         self.player = QMediaPlayer(self)
+        self.player.setNotifyInterval(250)
         self.player.setVolume(max(0, min(100, int(volume))))
         self.player.stateChanged.connect(self._on_state)
         self.player.mediaStatusChanged.connect(self._on_status)
@@ -340,6 +341,7 @@ class MusicEngine(QObject):
         self.player.error.connect(self._on_error)
         self.queue: list[Playable] = []
         self.index = -1
+        self._history: list[int] = []
         self.play_mode = "sequence"  # sequence | shuffle | single
         self.playback_rate = 1.0
         self._threads: list[DownloadThread] = []
@@ -369,6 +371,7 @@ class MusicEngine(QObject):
         if mode not in ("sequence", "shuffle", "single"):
             mode = "sequence"
         if mode != self.play_mode:
+            self._history.clear()
             self.play_mode = mode
             self.mode_changed.emit(mode)
         return mode
@@ -392,6 +395,7 @@ class MusicEngine(QObject):
         return self._current_title, self._current_subtitle, self._current_kind
 
     def play_queue(self, items: list[Playable], index: int = 0) -> None:
+        self._history.clear()
         self.queue = list(items)
         self.index = max(0, min(index, len(self.queue) - 1)) if self.queue else -1
         if not self.queue:
@@ -424,6 +428,8 @@ class MusicEngine(QObject):
         return bool(items)
 
     def toggle(self) -> None:
+        if self._loading:
+            return
         state = self.player.state()
         if state == QMediaPlayer.PlayingState:
             self.player.pause()
@@ -458,6 +464,8 @@ class MusicEngine(QObject):
         if self.play_mode == "shuffle":
             import random
 
+            self._history.append(self.index)
+            del self._history[:-100]
             choices = [i for i in range(len(self.queue)) if i != self.index]
             self.index = random.choice(choices) if choices else self.index
         else:
@@ -473,7 +481,7 @@ class MusicEngine(QObject):
     def previous(self) -> None:
         if not self.queue:
             return
-        prev = self.index - 1
+        prev = self._history.pop() if self.play_mode == "shuffle" and self._history else self.index - 1
         if prev < 0:
             prev = len(self.queue) - 1
         self.index = prev
@@ -512,6 +520,7 @@ class MusicEngine(QObject):
 
     def _download_online(self, track: Track, token: int) -> None:
         self.player.stop()
+        self.player.setMedia(QMediaContent())
         self._set_loading(True, f"正在获取「{track.title}」…")
         self.track_changed.emit(track.title, track.subtitle, "online", False)
         worker = DownloadThread(track, self)

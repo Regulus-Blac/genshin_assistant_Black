@@ -94,6 +94,14 @@ class VoiceBank:
         speaker = str(speaker or "")
         if not speaker:
             return None
+        if VOICE_DIR in self.folders:
+            from .collection import library
+
+            for item in library().get(speaker, {}).get("items", {}).values():
+                if item.get("file") and item["text"] == text:
+                    path = VOICE_DIR / speaker / item["file"]
+                    if path.is_file():
+                        return path
         for mapping in self._manifests():
             name = (mapping.get(speaker) or {}).get(str(text or ""))
             if not name:
