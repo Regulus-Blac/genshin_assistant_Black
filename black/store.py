@@ -58,6 +58,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "api_base": "https://api.deepseek.com",
     "api_model": "deepseek-flash",
     "api_key": "",
+    "ai_mode": "web",
+    "web_token": "",
     "art": "art_snow.jpg",
     "first_run_done": False,
 }
@@ -237,11 +239,16 @@ class Store:
         data.setdefault("created_at", datetime.now().isoformat(timespec="seconds"))
         if not isinstance(data.get("settings"), dict):
             data["settings"] = {}
+        settings = data["settings"]
+        if "ai_mode" not in settings:
+            # 1.9.3 之前只支持 API：填过 Key 的老用户留在 API，其余新默认走免费网页版。
+            settings["ai_mode"] = "api" if str(settings.get("api_key", "") or "").strip() else "web"
         for k, v in DEFAULT_SETTINGS.items():
-            data["settings"].setdefault(k, v)
+            settings.setdefault(k, v)
+        if str(settings.get("ai_mode", "web")).lower() not in ("web", "api"):
+            settings["ai_mode"] = "web"
         # Migrate the old bundled DeepSeek example to the current official
         # defaults, but only while the user hasn't supplied a key of their own.
-        settings = data["settings"]
         if (
             not str(settings.get("api_key", "") or "").strip()
             and str(settings.get("api_base", "")) == "https://api.deepseek.com/v1"

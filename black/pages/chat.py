@@ -21,7 +21,7 @@ from .. import ai, theme
 from ..dialogs import ConfirmDialog
 from ..widgets import Avatar
 
-_ORPHAN_WORKERS: list[ai.ChatWorker] = []
+_ORPHAN_WORKERS: list[ai.ChatWorker | ai.WebChatWorker] = []
 
 
 class ChatInput(QPlainTextEdit):
@@ -135,7 +135,7 @@ class ChatPage(QWidget):
     def __init__(self, store, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.store = store
-        self._worker: ai.ChatWorker | None = None
+        self._worker: ai.ChatWorker | ai.WebChatWorker | None = None
         self._typing: TypingBubble | None = None
         self._busy = False
         self._build()
@@ -190,7 +190,7 @@ class ChatPage(QWidget):
         icon = QLabel()
         icon.setPixmap(theme.icon("info", theme.GOLD_SOFT, 14).pixmap(14, 14))
         bl.addWidget(icon)
-        self.banner_text = QLabel("当前为离线陪伴模式。配置兼容 OpenAI 的接口后，Black 可以和你自由对话。")
+        self.banner_text = QLabel("当前为离线陪伴模式。到「接口设置」配置后，Black 可以联网和你自由对话。")
         self.banner_text.setStyleSheet(f"font-size: 10px; color: {theme.MUTED};")
         bl.addWidget(self.banner_text, 1)
         banner_btn = QPushButton("去配置")
@@ -250,34 +250,46 @@ class ChatPage(QWidget):
         self.send_btn.clicked.connect(self.send)
         il.addWidget(self.send_btn, 0, Qt.AlignBottom)
         root.addWidget(input_frame)
-        hint = QLabel("对话内容只保存在本机 · AI 回复由你自己配置的接口生成")
+        hint = QLabel("对话内容只保存在本机 · 联网回答通过 DeepSeek 网页版或你配置的接口生成，只保留正文")
         hint.setStyleSheet(f"font-size: 8px; color: {theme.FAINT};")
         hint.setAlignment(Qt.AlignRight)
         root.addWidget(hint)
 
     # ------------------------------------------------------------------
     def refresh_status(self) -> None:
-        key = str(self.store.settings.get("api_key", "") or "").strip()
-        base = str(self.store.settings.get("api_base", "") or "").strip()
-        model = str(self.store.settings.get("api_model", "deepseek-flash") or "deepseek-flash")
-        if key:
-            self.status.setText(f"AI 已配置 · {model}")
+        settings = self.store.settings
+        mode = ai.configured_mode(settings)
+        if mode == ai.WEB_MODE:
+            label = "DeepSeek 网页版"
+            configured = bool(ai.web_token_of(settings))
+        else:
+            model = str(settings.get("api_model", "deepseek-flash") or "deepseek-flash")
+            label = f"AI 已配置 · {model}"
+            configured = bool(str(settings.get("api_key", "") or "").strip())
+        if configured:
+            self.status.setText(label)
             self.status.setStyleSheet(
                 f"font-size: 9px; color: {theme.GREEN}; background: rgba(154,202,132,12); "
                 "border: 1px solid rgba(154,202,132,38); border-radius: 8px; padding: 3px 8px;"
             )
             self.banner.setVisible(False)
-        else:
-            self.status.setText("离线陪伴")
-            self.status.setStyleSheet(
-                f"font-size: 9px; color: {theme.GOLD_SOFT}; background: rgba(217,188,125,12); "
-                "border: 1px solid rgba(217,188,125,35); border-radius: 8px; padding: 3px 8px;"
+            return
+        self.status.setText("离线陪伴")
+        self.status.setStyleSheet(
+            f"font-size: 9px; color: {theme.GOLD_SOFT}; background: rgba(217,188,125,12); "
+            "border: 1px solid rgba(217,188,125,35); border-radius: 8px; padding: 3px 8px;"
+        )
+        self.banner.setVisible(True)
+        if mode == ai.WEB_MODE:
+            self.banner_text.setText(
+                "当前为离线陪伴模式。到「接口设置」粘贴 DeepSeek 网页版登录凭证后，Black 会通过免费网页版回答。"
             )
-            self.banner.setVisible(True)
-            if base:
-                self.banner_text.setText(
-                    f"还没有填写 API Key。到「接口设置」填入后，就可以使用 {model} 自由对话。"
-                )
+        elif str(settings.get("api_base", "") or "").strip():
+            self.banner_text.setText(
+                f"还没有填写 API Key。到「接口设置」填入后，就可以使用 {model} 自由对话。"
+            )
+        else:
+            self.banner_text.setText("当前为离线陪伴模式。到「接口设置」配置后，Black 可以联网和你自由对话。")
 
     def _render_history(self) -> None:
         while self.chat_layout.count() > 1:
@@ -340,22 +352,32 @@ class ChatPage(QWidget):
         self._add_bubble("user", text)
         self._busy = True
         self.send_btn.setEnabled(False)
-        key = str(self.store.settings.get("api_key", "") or "").strip()
-        if not key:
+        settings = self.store.settings
+        mode = ai.active_mode(settings)
+        if mode == ai.OFFLINE_MODE:
             self._set_typing(True)
             QTimer.singleShot(650, lambda: self._offline_reply(text))
             return
         context = self.store.context()
-        messages = [{"role": "system", "content": ai.build_system_prompt(context)}]
-        for m in self.store.chat[-14:]:
-            messages.append({"role": m.get("role", "user"), "content": m.get("content", "")})
-        worker = ai.ChatWorker(
-            str(self.store.settings.get("api_base", "")),
-            key,
-            str(self.store.settings.get("api_model", "deepseek-flash")),
-            messages,
-            self,
-        )
+        if mode == ai.WEB_MODE:
+            history = self.store.chat[:-1][-10:]
+            worker: ai.ChatWorker | ai.WebChatWorker = ai.WebChatWorker(
+                ai.web_token_of(settings),
+                ai.build_web_prompt(context, history, text),
+                str(settings.get("web_base", "") or ""),
+                self,
+            )
+        else:
+            messages = [{"role": "system", "content": ai.build_system_prompt(context)}]
+            for m in self.store.chat[-14:]:
+                messages.append({"role": m.get("role", "user"), "content": m.get("content", "")})
+            worker = ai.ChatWorker(
+                str(settings.get("api_base", "")),
+                str(settings.get("api_key", "") or "").strip(),
+                str(settings.get("api_model", "deepseek-flash")),
+                messages,
+                self,
+            )
         worker.ok.connect(self._on_ai_ok)
         worker.failed.connect(self._on_ai_failed)
         worker.finished.connect(self._on_worker_finished)

@@ -4,6 +4,20 @@ import requests
 from PyQt5.QtCore import QThread, pyqtSignal
 
 from . import content as content_mod
+from . import deepseek_web
+
+WEB_MODE = "web"
+API_MODE = "api"
+OFFLINE_MODE = "offline"
+
+PROJECT_GUIDE = (
+    "【项目说明】你正运行在桌面学习助手 Black（提瓦特驻留终端）的「交谈」页里。"
+    "软件有四个页面：修习（多个学习方向可同时计时，可给每个方向设每日目标）、"
+    "手札（每日 Markdown 记录）、乐音（本地曲库、歌单、导入音乐与在线试听）、交谈（就是这里）。"
+    "此外还有考试倒计时、看板角色与立绘、悄悄话、等级与连续修习。"
+    "在「设置 → AI 对话」里可以把对话方式切换为网页版（免费）、API（自带 Key），或者不配置而使用离线陪伴。"
+    "回答软件用法时以这些为准，不确定的地方直接说不确定，不要编造界面或按钮。"
+)
 
 
 def normalize_endpoint(base: str) -> str:
@@ -32,6 +46,72 @@ def build_system_prompt(context: dict) -> str:
         "不要编造用户没有告诉你的个人经历。若被问到无法确认的游戏设定，坦白说不确定。"
         "回复不要使用 Markdown 表格，尽量用短句。"
     )
+
+
+def normalize_web_token(raw: str) -> str:
+    return deepseek_web.normalize_web_token(raw)
+
+
+def web_token_of(settings: dict) -> str:
+    return deepseek_web.normalize_web_token(str(settings.get("web_token", "") or ""))
+
+
+def configured_mode(settings: dict) -> str:
+    mode = str(settings.get("ai_mode", WEB_MODE) or WEB_MODE).strip().lower()
+    return API_MODE if mode == API_MODE else WEB_MODE
+
+
+def active_mode(settings: dict) -> str:
+    if configured_mode(settings) == API_MODE:
+        return API_MODE if str(settings.get("api_key", "") or "").strip() else OFFLINE_MODE
+    return WEB_MODE if web_token_of(settings) else OFFLINE_MODE
+
+
+def build_web_prompt(context: dict, history: list[dict], user_text: str) -> str:
+    lines = [build_system_prompt(context), "", PROJECT_GUIDE]
+    recent = [m for m in history if str(m.get("content", "") or "").strip()][-10:]
+    if recent:
+        lines.append("")
+        lines.append("【最近的对话】")
+        for m in recent:
+            who = "旅行者" if m.get("role") == "user" else "Black"
+            text = " ".join(str(m.get("content", "")).split())
+            if len(text) > 300:
+                text = text[:300] + "…"
+            lines.append(f"{who}：{text}")
+    lines.append("")
+    lines.append("【现在】请回复下面这条消息。直接输出 Black 的回复正文，不要输出思考过程、标题或 Markdown 表格：")
+    lines.append(f"旅行者：{user_text.strip()}")
+    return "\n".join(lines)
+
+
+class WebChatWorker(QThread):
+    ok = pyqtSignal(str)
+    failed = pyqtSignal(str)
+
+    def __init__(self, token: str, prompt: str, base_url: str = "", parent=None) -> None:
+        super().__init__(parent)
+        self.token = token
+        self.prompt = prompt
+        self.base_url = base_url
+
+    def run(self) -> None:
+        if not deepseek_web.normalize_web_token(self.token):
+            self.failed.emit("还没有填写 DeepSeek 网页版登录凭证，请到「接口设置」粘贴。")
+            return
+        try:
+            reply = deepseek_web.web_chat(self.token, self.prompt, base=self.base_url)
+            self.ok.emit(reply)
+        except deepseek_web.WebAuthError as e:
+            self.failed.emit(str(e) or "DeepSeek 网页版登录凭证已失效或填写有误，请到「接口设置」重新粘贴 userToken。")
+        except requests.Timeout:
+            self.failed.emit("DeepSeek 网页版响应超时，可以稍后重试，或先和离线模式里的我说话。")
+        except requests.ConnectionError:
+            self.failed.emit("连接不上 DeepSeek 网页版，请检查网络后再试，或先使用离线陪伴。")
+        except deepseek_web.DeepSeekWebError as e:
+            self.failed.emit(str(e))
+        except Exception as e:
+            self.failed.emit(f"对话失败：{type(e).__name__} · {str(e)[:140]}")
 
 
 class ChatWorker(QThread):

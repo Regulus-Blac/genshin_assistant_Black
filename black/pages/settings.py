@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import os
 
-from PyQt5.QtCore import QSize, Qt, QUrl
+from PyQt5.QtCore import QSize, Qt, QTimer, QUrl
 from PyQt5.QtGui import QDesktopServices, QIcon
 from PyQt5.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QComboBox,
     QFileDialog,
@@ -41,7 +42,7 @@ class SettingsDialog(GenshinDialog):
         self.store = store
         self.result_data: dict | None = None
         self.quit_requested = False
-        self._test_worker: ai.ChatWorker | None = None
+        self._test_worker: ai.ChatWorker | ai.WebChatWorker | None = None
         self._build_body()
         self.quit_btn = self.add_button("退出 Black", danger=True)
         self.quit_btn.clicked.connect(self._request_quit)
@@ -265,16 +266,117 @@ class SettingsDialog(GenshinDialog):
         lay.addWidget(self._wrap(m))
 
         # -- AI --
-        lay.addWidget(self._section("AI 对话 · 可选", "OPENAI COMPATIBLE"))
-        a = self._grid()
+        lay.addWidget(self._section("AI 对话", "DEEPSEEK WEB · OPENAI COMPATIBLE"))
+        ai_frame = QFrame()
+        ai_frame.setStyleSheet(
+            "QFrame { background: rgba(8,14,21,75); border: 1px solid rgba(217,188,125,20); border-radius: 9px; }"
+        )
+        ai_lay = QVBoxLayout(ai_frame)
+        ai_lay.setContentsMargins(10, 8, 10, 8)
+        ai_lay.setSpacing(9)
+
+        mode_grid = QGridLayout()
+        mode_grid.setContentsMargins(0, 0, 0, 0)
+        mode_grid.setHorizontalSpacing(14)
+        mode_grid.setVerticalSpacing(9)
+        mode_grid.setColumnStretch(1, 1)
+        self.ai_mode_group = QButtonGroup(self)
+        self.ai_mode_group.setExclusive(True)
+        mode_row = QHBoxLayout()
+        mode_row.setContentsMargins(0, 0, 0, 0)
+        mode_row.setSpacing(7)
+        current_ai_mode = ai.configured_mode(self.store.settings)
+        for mode, label, icon_name in ((ai.WEB_MODE, "网页版（免费）", "sparkle"), (ai.API_MODE, "API（自带 Key）", "lock")):
+            btn = QToolButton()
+            btn.setCheckable(True)
+            btn.setChecked(mode == current_ai_mode)
+            btn.setText(label)
+            btn.setIcon(theme.icon(icon_name, theme.GOLD_SOFT, 14))
+            btn.setIconSize(QSize(14, 14))
+            btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.setFixedHeight(32)
+            btn.setProperty("ai_mode", mode)
+            btn.setStyleSheet(
+                f"QToolButton {{ background: rgba(255,255,255,5); border: 1px solid rgba(217,188,125,35); "
+                "border-radius: 8px; padding: 3px 11px; color: #d7cdbb; font-size: 10px; } "
+                f"QToolButton:hover {{ border-color: rgba(217,188,125,90); color: {theme.GOLD_BRIGHT}; }} "
+                f"QToolButton:checked {{ border-color: {theme.GOLD}; background: rgba(217,188,125,16); "
+                f"color: {theme.GOLD_BRIGHT}; }}"
+            )
+            self.ai_mode_group.addButton(btn)
+            mode_row.addWidget(btn)
+        mode_row.addStretch(1)
+        mode_grid.addWidget(self._label("对话方式"), 0, 0)
+        mode_grid.addLayout(mode_row, 0, 1)
+        ai_lay.addLayout(mode_grid)
+
+        # 网页版（免费）
+        self.web_box = QWidget()
+        wg = QGridLayout(self.web_box)
+        wg.setContentsMargins(0, 0, 0, 0)
+        wg.setHorizontalSpacing(14)
+        wg.setVerticalSpacing(9)
+        wg.setColumnStretch(1, 1)
+        self.web_token_edit = QLineEdit(str(self.store.settings.get("web_token", "")))
+        self.web_token_edit.setPlaceholderText("粘贴 chat.deepseek.com 的 userToken，只保存在本机配置里")
+        self.web_token_edit.setEchoMode(QLineEdit.Password)
+        token_row = QHBoxLayout()
+        token_row.setContentsMargins(0, 0, 0, 0)
+        token_row.setSpacing(6)
+        token_row.addWidget(self.web_token_edit, 1)
+        self.web_eye_btn = QPushButton("显示")
+        self.web_eye_btn.setObjectName("Ghost")
+        self.web_eye_btn.setCursor(Qt.PointingHandCursor)
+        self.web_eye_btn.setFixedSize(48, 31)
+        self.web_eye_btn.clicked.connect(self._toggle_web_token_eye)
+        token_row.addWidget(self.web_eye_btn)
+        wg.addWidget(self._label("登录凭证"), 0, 0)
+        wg.addLayout(token_row, 0, 1)
+        web_links = QHBoxLayout()
+        web_links.setContentsMargins(0, 0, 0, 0)
+        web_links.setSpacing(10)
+        open_web = QPushButton("打开 DeepSeek 网页版")
+        open_web.setObjectName("TextButton")
+        open_web.setCursor(Qt.PointingHandCursor)
+        open_web.setStyleSheet(f"font-size: 10px; color: {theme.GOLD_SOFT};")
+        open_web.clicked.connect(lambda: QDesktopServices.openUrl(QUrl("https://chat.deepseek.com")))
+        self.copy_cmd_btn = QPushButton("复制提取命令")
+        self.copy_cmd_btn.setObjectName("TextButton")
+        self.copy_cmd_btn.setCursor(Qt.PointingHandCursor)
+        self.copy_cmd_btn.setStyleSheet(f"font-size: 10px; color: {theme.GOLD_SOFT};")
+        self.copy_cmd_btn.clicked.connect(self._copy_web_token_command)
+        web_links.addWidget(open_web)
+        web_links.addWidget(self.copy_cmd_btn)
+        web_links.addStretch(1)
+        wg.addWidget(self._label("获取凭证"), 1, 0)
+        wg.addLayout(web_links, 1, 1)
+        web_note = QLabel(
+            "步骤：点「打开 DeepSeek 网页版」登录后按 F12 打开开发者工具，切到 Console（控制台），"
+            "粘贴「复制提取命令」拿到的命令并回车，凭证就已经在剪贴板里了，回来粘贴到上面的输入框即可。"
+            "也可以在开发者工具的 Application → Local Storage → chat.deepseek.com 里复制 userToken 的 value。"
+            "凭证约一天有效，过期或提示无效时重新复制一次。"
+        )
+        web_note.setWordWrap(True)
+        web_note.setStyleSheet(f"font-size: 9px; color: {theme.FAINT};")
+        wg.addWidget(web_note, 2, 0, 1, 2)
+        ai_lay.addWidget(self.web_box)
+
+        # API（自带 Key）
+        self.api_box = QWidget()
+        ag = QGridLayout(self.api_box)
+        ag.setContentsMargins(0, 0, 0, 0)
+        ag.setHorizontalSpacing(14)
+        ag.setVerticalSpacing(9)
+        ag.setColumnStretch(1, 1)
         self.base_edit = QLineEdit(str(self.store.settings.get("api_base", "https://api.deepseek.com")))
         self.base_edit.setPlaceholderText("https://api.deepseek.com")
-        a.addWidget(self._label("接口地址"), 0, 0)
-        a.addWidget(self.base_edit, 0, 1)
+        ag.addWidget(self._label("接口地址"), 0, 0)
+        ag.addWidget(self.base_edit, 0, 1)
         self.model_edit = QLineEdit(str(self.store.settings.get("api_model", "deepseek-flash")))
         self.model_edit.setPlaceholderText("deepseek-flash")
-        a.addWidget(self._label("模型"), 1, 0)
-        a.addWidget(self.model_edit, 1, 1)
+        ag.addWidget(self._label("模型"), 1, 0)
+        ag.addWidget(self.model_edit, 1, 1)
         self.key_edit = QLineEdit(str(self.store.settings.get("api_key", "")))
         self.key_edit.setPlaceholderText("sk-… 只保存在本机配置里")
         self.key_edit.setEchoMode(QLineEdit.Password)
@@ -288,24 +390,8 @@ class SettingsDialog(GenshinDialog):
         self.eye_btn.setFixedSize(48, 31)
         self.eye_btn.clicked.connect(self._toggle_key_eye)
         key_row.addWidget(self.eye_btn)
-        a.addWidget(self._label("API Key"), 2, 0)
-        a.addLayout(key_row, 2, 1)
-        test_row = QHBoxLayout()
-        test_row.setContentsMargins(0, 0, 0, 0)
-        test_row.setSpacing(8)
-        self.test_btn = QPushButton("测试连接")
-        self.test_btn.setObjectName("Ghost")
-        self.test_btn.setCursor(Qt.PointingHandCursor)
-        self.test_btn.setFixedHeight(31)
-        self.test_btn.clicked.connect(self._test_ai)
-        test_row.addWidget(self.test_btn)
-        self.test_status = QLabel("填写后可以在这里测试；不填也不影响计时与离线陪伴。")
-        self.test_status.setWordWrap(True)
-        self.test_status.setStyleSheet(f"font-size: 9px; color: {theme.FAINT};")
-        test_row.addWidget(self.test_status, 1)
-        a.addWidget(self._label(""), 3, 0)
-        a.addLayout(test_row, 3, 1)
-
+        ag.addWidget(self._label("API Key"), 2, 0)
+        ag.addLayout(key_row, 2, 1)
         links = QHBoxLayout()
         links.setContentsMargins(0, 0, 0, 0)
         links.setSpacing(10)
@@ -322,18 +408,37 @@ class SettingsDialog(GenshinDialog):
         links.addWidget(apply_key)
         links.addWidget(docs)
         links.addStretch(1)
-        a.addWidget(self._label("官方入口"), 4, 0)
-        a.addLayout(links, 4, 1)
+        ag.addWidget(self._label("官方入口"), 3, 0)
+        ag.addLayout(links, 3, 1)
+        ai_lay.addWidget(self.api_box)
+
+        test_row = QHBoxLayout()
+        test_row.setContentsMargins(0, 0, 0, 0)
+        test_row.setSpacing(8)
+        self.test_btn = QPushButton("测试连接")
+        self.test_btn.setObjectName("Ghost")
+        self.test_btn.setCursor(Qt.PointingHandCursor)
+        self.test_btn.setFixedHeight(31)
+        self.test_btn.clicked.connect(self._test_ai)
+        test_row.addWidget(self.test_btn)
+        self.test_status = QLabel("填写后可以在这里测试；不填也不影响计时与离线陪伴。")
+        self.test_status.setWordWrap(True)
+        self.test_status.setStyleSheet(f"font-size: 9px; color: {theme.FAINT};")
+        test_row.addWidget(self.test_status, 1)
+        ai_lay.addLayout(test_row)
 
         note = QLabel(
-            "Black 不内置任何 API Key，也不会替你申请。默认的接口与模型只是 DeepSeek 官方示例；"
-            "不填写 Key 时，聊天使用本地离线陪伴。Key 以明文保存在本地 data/black.json，"
-            "建议只在个人电脑上使用。"
+            "网页版（免费）使用你自己的 DeepSeek 网页账号：每次提问会新建一个临时对话，回答完成后尽量删除，"
+            "只取回正式回答正文，不含思维链；这是按网页版现有页面接口实现的非官方用法，官方改版后可能失效。"
+            "API 方式需要你自己的 API Key。凭证与 Key 都以明文保存在本地 data/black.json，建议只在个人电脑上使用；"
+            "两样都不填时，聊天使用本地离线陪伴。"
         )
         note.setWordWrap(True)
         note.setStyleSheet(f"font-size: 9px; color: {theme.FAINT};")
-        a.addWidget(note, 5, 0, 1, 2)
-        lay.addWidget(self._wrap(a))
+        ai_lay.addWidget(note)
+        lay.addWidget(ai_frame)
+        self.ai_mode_group.buttonClicked.connect(lambda *_: self._sync_ai_mode())
+        self._sync_ai_mode()
 
         # -- data --
         lay.addWidget(self._section("本地数据", "YOUR OWN ARCHIVE"))
@@ -437,27 +542,73 @@ class SettingsDialog(GenshinDialog):
             self.key_edit.setEchoMode(QLineEdit.Password)
             self.eye_btn.setText("显示")
 
+    def _toggle_web_token_eye(self) -> None:
+        if self.web_token_edit.echoMode() == QLineEdit.Password:
+            self.web_token_edit.setEchoMode(QLineEdit.Normal)
+            self.web_eye_btn.setText("隐藏")
+        else:
+            self.web_token_edit.setEchoMode(QLineEdit.Password)
+            self.web_eye_btn.setText("显示")
+
+    def _copy_web_token_command(self) -> None:
+        QApplication.clipboard().setText("copy(JSON.parse(localStorage.userToken).value)")
+        self.copy_cmd_btn.setText("已复制命令")
+        QTimer.singleShot(1600, lambda: self.copy_cmd_btn.setText("复制提取命令"))
+
+    def _selected_ai_mode(self) -> str:
+        checked = self.ai_mode_group.checkedButton()
+        return str(checked.property("ai_mode")) if checked is not None else ai.WEB_MODE
+
+    def _sync_ai_mode(self) -> None:
+        mode = self._selected_ai_mode()
+        self.web_box.setVisible(mode == ai.WEB_MODE)
+        self.api_box.setVisible(mode == ai.API_MODE)
+        self.test_status.setText(
+            "填入登录凭证后可以点「测试连接」；不填也不影响计时与离线陪伴。"
+            if mode == ai.WEB_MODE
+            else "填写 API Key 后可以点「测试连接」；不填也不影响计时与离线陪伴。"
+        )
+        self.test_status.setStyleSheet(f"font-size: 9px; color: {theme.FAINT};")
+
     def _test_ai(self) -> None:
-        key = self.key_edit.text().strip()
-        if not key:
-            self.test_status.setText("先填写 API Key。")
-            self.test_status.setStyleSheet(f"font-size: 9px; color: {theme.ROSE};")
-            return
         if self._test_worker and self._test_worker.isRunning():
             return
-        self.test_btn.setEnabled(False)
-        self.test_status.setText("正在向接口打个招呼…")
-        self.test_status.setStyleSheet(f"font-size: 9px; color: {theme.GOLD_SOFT};")
-        worker = ai.ChatWorker(
-            self.base_edit.text().strip(),
-            key,
-            self.model_edit.text().strip() or "deepseek-flash",
-            [
-                {"role": "system", "content": "你是一个连接测试助手。只回复：连接成功。"},
-                {"role": "user", "content": "ping"},
-            ],
-            self,
-        )
+        mode = self._selected_ai_mode()
+        worker: ai.ChatWorker | ai.WebChatWorker
+        if mode == ai.WEB_MODE:
+            token = ai.normalize_web_token(self.web_token_edit.text())
+            if not token:
+                self.test_status.setText("先填写 DeepSeek 网页版登录凭证。")
+                self.test_status.setStyleSheet(f"font-size: 9px; color: {theme.ROSE};")
+                return
+            self.test_btn.setEnabled(False)
+            self.test_status.setText("正在访问 DeepSeek 网页版打个招呼…")
+            self.test_status.setStyleSheet(f"font-size: 9px; color: {theme.GOLD_SOFT};")
+            worker = ai.WebChatWorker(
+                token,
+                "这是一次连接测试。请只回复四个字：连接成功。",
+                str(self.store.settings.get("web_base", "") or ""),
+                self,
+            )
+        else:
+            key = self.key_edit.text().strip()
+            if not key:
+                self.test_status.setText("先填写 API Key。")
+                self.test_status.setStyleSheet(f"font-size: 9px; color: {theme.ROSE};")
+                return
+            self.test_btn.setEnabled(False)
+            self.test_status.setText("正在向接口打个招呼…")
+            self.test_status.setStyleSheet(f"font-size: 9px; color: {theme.GOLD_SOFT};")
+            worker = ai.ChatWorker(
+                self.base_edit.text().strip(),
+                key,
+                self.model_edit.text().strip() or "deepseek-flash",
+                [
+                    {"role": "system", "content": "你是一个连接测试助手。只回复：连接成功。"},
+                    {"role": "user", "content": "ping"},
+                ],
+                self,
+            )
         worker.ok.connect(self._test_ok)
         worker.failed.connect(self._test_failed)
         worker.finished.connect(lambda: self.test_btn.setEnabled(True))
@@ -520,6 +671,8 @@ class SettingsDialog(GenshinDialog):
             "api_base": self.base_edit.text().strip() or "https://api.deepseek.com",
             "api_model": self.model_edit.text().strip() or "deepseek-flash",
             "api_key": self.key_edit.text().strip(),
+            "ai_mode": self._selected_ai_mode(),
+            "web_token": ai.normalize_web_token(self.web_token_edit.text()),
         }
         self.accept()
 

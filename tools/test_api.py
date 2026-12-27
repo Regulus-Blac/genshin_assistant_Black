@@ -68,6 +68,7 @@ def main() -> int:
     apply_theme(app)
     store = Store()
     store.update_settings(
+        ai_mode="api",
         api_base=f"http://127.0.0.1:{port}/v1",
         api_key="test-key",
         api_model="deepseek-flash",
