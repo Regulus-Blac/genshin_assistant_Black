@@ -222,7 +222,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(400, self._startup)
 
     # ------------------------------------------------------------------ UI
-    def _build_ui(self, import_panel=None) -> None:
+    def _build_ui(self, import_panel=None, pending_chat=None) -> None:
         central = QWidget()
         self.setCentralWidget(central)
         self.outer = QVBoxLayout(central)
@@ -268,7 +268,7 @@ class MainWindow(QMainWindow):
             nav_lay.addWidget(tab)
             self.nav_tabs.append(tab)
         nav_lay.addStretch(1)
-        self.whisper_btn = IconButton("sparkle", "让 Black 说一句", size=16, button_size=30, color=theme.GOLD_SOFT)
+        self.whisper_btn = IconButton("sparkle", "让同行者说一句", size=16, button_size=30, color=theme.GOLD_SOFT)
         self.whisper_btn.clicked.connect(lambda: self._show_whisper(manual=True))
         nav_lay.addWidget(self.whisper_btn)
         self.theme_btn = IconButton(
@@ -293,7 +293,7 @@ class MainWindow(QMainWindow):
         self.study_page = StudyPage(self.store, self.timer)
         self.journal_page = JournalPage(self.store)
         self.music_page = MusicPage(self.store, self.music_engine, import_panel=import_panel)
-        self.chat_page = ChatPage(self.store)
+        self.chat_page = pending_chat or ChatPage(self.store)
         self.stack = QStackedWidget()
         for page in (self.study_page, self.journal_page, self.music_page, self.chat_page):
             self.stack.addWidget(page)
@@ -448,7 +448,7 @@ class MainWindow(QMainWindow):
     def _wire_signals(self) -> None:
         self.study_page.note_preview_requested.connect(self._open_journal)
         self.study_page.data_changed.connect(self._on_data_changed)
-        self.chat_page.open_settings_requested.connect(self._open_settings)
+        self.chat_page.open_settings_requested.connect(self._open_ai_settings)
         # The timer and music engine outlive a theme rebuild.  Connect their
         # signals only once so a palette switch cannot duplicate callbacks.
         if getattr(self, "_engine_wired", False):
@@ -623,8 +623,8 @@ class MainWindow(QMainWindow):
         self.sounds.interact()
         self._set_stage_quote(
             {
-                "speaker": "Black",
-                "text": f"……{meta['name']}会坐在书桌边陪你。放心，计时和手札还是我来管。",
+                "speaker": meta["name"],
+                "text": f"我是{meta['name']}，接下来这段旅程，我们一起走吧。",
             }
         )
 
@@ -634,8 +634,8 @@ class MainWindow(QMainWindow):
         if int(self.store.data.get("launches", 0)) <= 2:
             self._set_stage_quote(
                 {
-                    "speaker": "Black",
-                    "text": "我是 Black，今天起替你看钟、记手札。点一下修习卡片上的目标，给今天安排一段刚刚好的旅程吧。",
+                    "speaker": self._character_meta["name"],
+                    "text": "今天起替你看钟、记手札。点一下修习卡片上的目标，给今天安排一段刚刚好的旅程吧。",
                 }
             )
         if self.store.settings.get("auto_play_bgm") and not self.music_engine.current_playable():
@@ -770,11 +770,15 @@ class MainWindow(QMainWindow):
         return content.SPEAKERS.get(speaker, content.SPEAKERS["Black"])
 
     def _set_stage_quote(self, quote: dict) -> None:
+        if quote.get("speaker") == self._character_meta["name"]:
+            from .characters import companion
+            self.stage.set_quote(quote, str(companion(quote["speaker"])["path"]))
+            return
         meta = self._speaker_meta(str(quote.get("speaker", "Black")))
         self.stage.set_quote(quote, meta.get("avatar", "black.png"))
 
     def _set_initial_quote(self) -> None:
-        quote = content.daily_quote(datetime.now().date().isoformat())
+        quote = self._choose_quote(speaker=self._character_meta["name"])
         self._set_stage_quote(quote)
         self._recent_quotes.append(str(quote.get("text", "")))
 
@@ -801,6 +805,9 @@ class MainWindow(QMainWindow):
         return quote
 
     def _whisper_persona(self) -> dict:
+        if self.store.settings.get("whisper_avatar") == "@stage":
+            from .characters import companion
+            return companion(self._character_meta["name"])
         return choose_whisper_avatar(str(self.store.settings.get("whisper_avatar", "派蒙")))
 
     def _schedule_whisper(self, first: bool = False) -> None:
@@ -898,7 +905,7 @@ class MainWindow(QMainWindow):
 
     def _on_stage_petted(self) -> None:
         self.sounds.interact()
-        quote = self._choose_quote(tags=["cute", "courage", "default"])
+        quote = self._choose_quote(tags=["cute", "courage", "default"], speaker=self._character_meta["name"])
         self._set_stage_quote(quote)
         if self.store.settings.get("tts_enabled", False):
             self.speak(str(quote.get("text", "")))
@@ -934,8 +941,13 @@ class MainWindow(QMainWindow):
         self._goto_page(1)
         self.journal_page.show_today()
 
-    def _open_settings(self) -> None:
+    def _open_ai_settings(self):
+        self._open_settings(ai_section=True)
+
+    def _open_settings(self, checked=False, *, ai_section=False) -> None:
         dialog = SettingsDialog(self, self.store)
+        if ai_section:
+            QTimer.singleShot(0, lambda: dialog.scroll.ensureWidgetVisible(dialog.ai_frame, 0, 10))
         self.sounds.open()
         accepted = dialog.exec_() == dialog.Accepted
         if getattr(dialog, "quit_requested", False):
@@ -1012,6 +1024,11 @@ class MainWindow(QMainWindow):
         panel = self.music_page.import_panel
         keep_import = panel.busy()
         self.music_page.shutdown(keep_import=keep_import)
+        pending_chat = self.chat_page if self.chat_page._busy else None
+        if pending_chat:
+            pending_chat.open_settings_requested.disconnect(self._open_ai_settings)
+            self.stack.removeWidget(pending_chat)
+            pending_chat.setParent(self)
         old_central = self.takeCentralWidget()
         if old_central is not None:
             old_central.hide()
@@ -1019,7 +1036,7 @@ class MainWindow(QMainWindow):
             old_central.deleteLater()
         self._recreate_whisper_popup()
         self._compact = self._narrow = False
-        self._build_ui(panel if keep_import else None)
+        self._build_ui(panel if keep_import else None, pending_chat)
         self.music_page._queue_source = source
         self.music_page._refresh_playlists(playlist)
         self.music_page.search_edit.setText(query)

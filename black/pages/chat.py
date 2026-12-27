@@ -5,7 +5,7 @@ from datetime import datetime
 from PyQt5.QtCore import QSize, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QKeyEvent
 from PyQt5.QtWidgets import (
-    QFrame,
+    QFrame, QComboBox,
     QHBoxLayout,
     QLabel,
     QPlainTextEdit,
@@ -18,7 +18,8 @@ from PyQt5.QtWidgets import (
 )
 
 from .. import ai, theme
-from ..dialogs import ConfirmDialog
+from ..dialogs import ConfirmDialog, GenshinDialog
+from ..characters import all_characters, get_character, companion
 from ..widgets import Avatar
 
 _ORPHAN_WORKERS: list[ai.ChatWorker | ai.WebChatWorker] = []
@@ -29,7 +30,7 @@ class ChatInput(QPlainTextEdit):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setPlaceholderText("和 Black 说点什么…   Enter 发送，Shift+Enter 换行")
+        self.setPlaceholderText("和同行者说点什么…   Enter 发送，Shift+Enter 换行")
         self.setFixedHeight(62)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.setStyleSheet(
@@ -53,6 +54,7 @@ class ChatBubble(QWidget):
         text: str,
         *,
         time_text: str = "",
+        persona: dict,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -63,11 +65,11 @@ class ChatBubble(QWidget):
         if not assistant:
             lay.addStretch(1)
         else:
-            avatar = Avatar("black.png", 32)
+            avatar = Avatar(str(persona["path"]), 32)
             lay.addWidget(avatar, 0, Qt.AlignTop)
         col = QVBoxLayout()
         col.setSpacing(3)
-        who = QLabel("Black" if assistant else "你")
+        who = QLabel(persona["speaker"] if assistant else "你")
         who.setStyleSheet(
             f"font-family: '{theme.SERIF}'; font-size: 9px; color: {theme.GOLD_SOFT if assistant else theme.FAINT};"
         )
@@ -93,6 +95,7 @@ class ChatBubble(QWidget):
             f"QLabel {{ background: {bg}; border: 1px solid {border}; border-radius: {radius}; "
             f"padding: 8px 11px; color: {color}; font-size: 12px; line-height: 150%; }}"
         )
+        bubble.setMinimumWidth(min(320, bubble.fontMetrics().horizontalAdvance(text[:80]) + 28))
         col.addWidget(bubble, 0, Qt.AlignLeft if assistant else Qt.AlignRight)
         if time_text:
             stamp = QLabel(time_text)
@@ -105,13 +108,14 @@ class ChatBubble(QWidget):
 
 
 class TypingBubble(QWidget):
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, persona, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 3, 0, 3)
         lay.setSpacing(8)
-        lay.addWidget(Avatar("black.png", 32), 0, Qt.AlignTop)
-        self.label = QLabel("Black 正在想")
+        lay.addWidget(Avatar(str(persona["path"]), 32), 0, Qt.AlignTop)
+        self.caption = persona["speaker"] + " 正在想"
+        self.label = QLabel(self.caption)
         self.label.setStyleSheet(
             "background: rgba(24,38,53,220); border: 1px solid rgba(217,188,125,32); "
             "border-radius: 4px 12px 12px 12px; padding: 8px 12px; color: #a89d8b; font-size: 11px;"
@@ -126,7 +130,7 @@ class TypingBubble(QWidget):
 
     def _tick(self) -> None:
         self._dots = (self._dots + 1) % 4
-        self.label.setText("Black 正在想" + "·" * self._dots)
+        self.label.setText(self.caption + "·" * self._dots)
 
 
 class ChatPage(QWidget):
@@ -147,13 +151,14 @@ class ChatPage(QWidget):
         root.setContentsMargins(0, 0, 2, 0)
         root.setSpacing(0)
         header = QHBoxLayout()
+        header.setSpacing(10)
         title_box = QVBoxLayout()
         title_box.setSpacing(0)
         title = QLabel("交谈")
         title.setStyleSheet(
             f"font-family: '{theme.SERIF}'; font-size: 26px; font-weight: 600; color: {theme.TEXT}; letter-spacing: 2px;"
         )
-        sub = QLabel("有些话不必说给整个世界听。Black 在这里。")
+        sub = QLabel("每段旅程，都可以有自己的同行者。")
         sub.setStyleSheet(f"font-size: 10px; color: {theme.MUTED};")
         title_box.addWidget(title)
         title_box.addWidget(sub)
@@ -171,14 +176,33 @@ class ChatPage(QWidget):
         config_btn.setStyleSheet(f"font-size: 10px; color: {theme.GOLD_SOFT};")
         config_btn.clicked.connect(self.open_settings_requested)
         header.addWidget(config_btn, 0, Qt.AlignBottom)
-        clear_btn = QPushButton("清空")
+        self.clear_btn = clear_btn = QPushButton("清空")
         clear_btn.setObjectName("TextButton")
         clear_btn.setCursor(Qt.PointingHandCursor)
         clear_btn.setStyleSheet(f"font-size: 10px; color: {theme.FAINT};")
         clear_btn.clicked.connect(self.clear_chat)
         header.addWidget(clear_btn, 0, Qt.AlignBottom)
         root.addLayout(header)
-        root.addSpacing(10)
+        root.addSpacing(6)
+        controls = QHBoxLayout()
+        controls.setSpacing(8)
+        self.sessions = QComboBox()
+        self.sessions.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.sessions.setMinimumContentsLength(6)
+        self.sessions.activated.connect(self._select)
+        controls.addWidget(self.sessions, 1)
+        self.create = QPushButton("新对话")
+        self.create.setObjectName("Ghost")
+        self.create.setMinimumWidth(78)
+        self.create.clicked.connect(self._new)
+        controls.addWidget(self.create)
+        self.mode = QComboBox()
+        for label, value in [("离线陪伴", ai.OFFLINE_MODE), ("在线 · 网页版", ai.WEB_MODE), ("在线 · API", ai.API_MODE)]:
+            self.mode.addItem(label, value)
+        self.mode.activated.connect(self._switch_mode)
+        controls.addWidget(self.mode)
+        root.addLayout(controls)
+        root.addSpacing(6)
 
         self.banner = QFrame()
         self.banner.setStyleSheet(
@@ -190,8 +214,9 @@ class ChatPage(QWidget):
         icon = QLabel()
         icon.setPixmap(theme.icon("info", theme.GOLD_SOFT, 14).pixmap(14, 14))
         bl.addWidget(icon)
-        self.banner_text = QLabel("当前为离线陪伴模式。到「接口设置」配置后，Black 可以联网和你自由对话。")
+        self.banner_text = QLabel("当前为离线陪伴模式。到「接口设置」配置后即可在线交谈。")
         self.banner_text.setStyleSheet(f"font-size: 10px; color: {theme.MUTED};")
+        self.banner_text.setWordWrap(True)
         bl.addWidget(self.banner_text, 1)
         banner_btn = QPushButton("去配置")
         banner_btn.setObjectName("TextButton")
@@ -250,15 +275,48 @@ class ChatPage(QWidget):
         self.send_btn.clicked.connect(self.send)
         il.addWidget(self.send_btn, 0, Qt.AlignBottom)
         root.addWidget(input_frame)
-        hint = QLabel("对话内容只保存在本机 · 联网回答通过 DeepSeek 网页版或你配置的接口生成，只保留正文")
+        hint = QLabel("在线发送近期对话、角色设定、本地时间、修习进度和考试安排")
         hint.setStyleSheet(f"font-size: 8px; color: {theme.FAINT};")
         hint.setAlignment(Qt.AlignRight)
         root.addWidget(hint)
 
     # ------------------------------------------------------------------
+    def _new(self):
+        dialog = GenshinDialog(self, "邀请同行者", "选好后，这段对话会一直由这位角色陪伴。", width=410)
+        choices = QComboBox()
+        choices.addItems([m["name"] for m in all_characters()] + ["Black"])
+        choices.setCurrentText(get_character(self.store.settings["character"])["name"])
+        dialog.body.addWidget(choices)
+        dialog.add_button("取消").clicked.connect(dialog.reject)
+        dialog.add_button("开始交谈", primary=True).clicked.connect(dialog.accept)
+        if dialog.exec_():
+            self.store.new_chat(choices.currentText())
+            self._render_history()
+        dialog.deleteLater()
+
+    def _select(self, index):
+        self.store.select_chat(index)
+        self._render_history()
+
+    def _switch_mode(self, index):
+        mode = self.mode.itemData(index)
+        if mode == ai.OFFLINE_MODE:
+            self.store.update_settings(ai_online=False)
+        else:
+            self.store.update_settings(ai_online=True, ai_mode=mode)
+        self.refresh_status()
+        if mode != ai.OFFLINE_MODE and ai.active_mode(self.store.settings) == ai.OFFLINE_MODE:
+            self.open_settings_requested.emit()
+
     def refresh_status(self) -> None:
         settings = self.store.settings
         mode = ai.configured_mode(settings)
+        self.mode.setCurrentIndex(self.mode.findData(ai.active_mode(settings)))
+        if not settings.get("ai_online", True):
+            self.status.setText("离线陪伴")
+            self.status.setStyleSheet(f"font-size: 9px; color: {theme.GOLD_SOFT};")
+            self.banner.hide()
+            return
         if mode == ai.WEB_MODE:
             label = "DeepSeek 网页版"
             configured = bool(ai.web_token_of(settings))
@@ -282,16 +340,26 @@ class ChatPage(QWidget):
         self.banner.setVisible(True)
         if mode == ai.WEB_MODE:
             self.banner_text.setText(
-                "当前为离线陪伴模式。到「接口设置」粘贴 DeepSeek 网页版登录凭证后，Black 会通过免费网页版回答。"
+                "当前为离线陪伴模式。到「接口设置」粘贴 DeepSeek 网页版登录凭证后并保存即可在线交谈。"
             )
         elif str(settings.get("api_base", "") or "").strip():
             self.banner_text.setText(
                 f"还没有填写 API Key。到「接口设置」填入后，就可以使用 {model} 自由对话。"
             )
         else:
-            self.banner_text.setText("当前为离线陪伴模式。到「接口设置」配置后，Black 可以联网和你自由对话。")
+            self.banner_text.setText("当前为离线陪伴模式。到「接口设置」配置后即可在线交谈。")
 
     def _render_history(self) -> None:
+        self.persona = companion(self.store.chat_speaker)
+        self.sessions.clear()
+        for i, session in enumerate(self.store.sessions):
+            messages = session["messages"]
+            brief = messages[0]["content"][:14] if messages else "新对话"
+            self.sessions.addItem(f"{session['speaker']} · {i+1}  {brief}")
+        self.sessions.setCurrentIndex(self.store.session_index)
+        self.input.setPlaceholderText(f"和{self.store.chat_speaker}说点什么…   Enter 发送，Shift+Enter 换行")
+        self.input.clear()
+        self.suggest_box.setVisible(not self.store.chat)
         while self.chat_layout.count() > 1:
             item = self.chat_layout.takeAt(0)
             w = item.widget()
@@ -301,8 +369,8 @@ class ChatPage(QWidget):
         if not messages:
             welcome = ChatBubble(
                 "assistant",
-                "初次见面。我是 Black，一只负责看时间、记手札、偶尔催你喝水的黑猫。\n"
-                "你可以直接和我说话——即使还没有接入 AI，我也会用自己的方式陪你。",
+                f"我是{self.store.chat_speaker}。今天想先聊聊修习计划，还是坐下来歇一会儿？",
+                persona=self.persona,
             )
             self.chat_layout.insertWidget(0, welcome)
         else:
@@ -313,22 +381,26 @@ class ChatPage(QWidget):
                     t = datetime.fromisoformat(t).strftime("%H:%M")
                 except Exception:
                     t = ""
-                bubble = ChatBubble(str(m.get("role", "assistant")), text, time_text=t)
+                bubble = ChatBubble(str(m.get("role", "assistant")), text, persona=self.persona, time_text=t)
                 self.chat_layout.insertWidget(self.chat_layout.count() - 1, bubble)
         self._scroll_bottom()
 
     def _add_bubble(self, role: str, text: str) -> None:
         now = datetime.now().strftime("%H:%M")
-        bubble = ChatBubble(role, text, time_text=now)
+        bubble = ChatBubble(role, text, persona=self.persona, time_text=now)
         self.chat_layout.insertWidget(self.chat_layout.count() - 1, bubble)
         self._scroll_bottom()
 
     def _scroll_bottom(self) -> None:
-        QTimer.singleShot(30, lambda: self.scroll.verticalScrollBar().setValue(self.scroll.verticalScrollBar().maximum()))
+        QTimer.singleShot(30, self._scroll_ready)
+
+    def _scroll_ready(self):
+        bar = self.scroll.verticalScrollBar()
+        bar.setValue(bar.maximum())
 
     def _set_typing(self, value: bool) -> None:
         if value and not self._typing:
-            self._typing = TypingBubble()
+            self._typing = TypingBubble(self.persona)
             self.chat_layout.insertWidget(self.chat_layout.count() - 1, self._typing)
             self._scroll_bottom()
         elif not value and self._typing:
@@ -351,14 +423,17 @@ class ChatPage(QWidget):
         self.store.append_chat("user", text)
         self._add_bubble("user", text)
         self._busy = True
-        self.send_btn.setEnabled(False)
+        for widget in (self.send_btn, self.sessions, self.create, self.clear_btn, self.mode):
+            widget.setEnabled(False)
+        self.sessions.setItemText(self.store.session_index,
+            f"{self.store.chat_speaker} · {self.store.session_index+1}  {self.store.chat[0]['content'][:14]}")
         settings = self.store.settings
         mode = ai.active_mode(settings)
         if mode == ai.OFFLINE_MODE:
             self._set_typing(True)
-            QTimer.singleShot(650, lambda: self._offline_reply(text))
+            QTimer.singleShot(160, lambda: self._offline_reply(text))
             return
-        context = self.store.context()
+        context = self.store.chat_context()
         if mode == ai.WEB_MODE:
             history = self.store.chat[:-1][-10:]
             worker: ai.ChatWorker | ai.WebChatWorker = ai.WebChatWorker(
@@ -387,7 +462,7 @@ class ChatPage(QWidget):
 
     def _offline_reply(self, text: str) -> None:
         try:
-            reply = ai.offline_reply_for(text, self.store.context())
+            reply = ai.offline_reply_for(text, self.store.chat_context())
         except Exception:
             reply = "我在。虽然还没接上 AI，但这一会儿我会安静陪着你。"
         self._set_typing(False)
@@ -402,7 +477,7 @@ class ChatPage(QWidget):
 
     def _on_ai_failed(self, message: str) -> None:
         self._set_typing(False)
-        fallback = ai.offline_reply_for("在吗", self.store.context())
+        fallback = ai.offline_reply_for("在吗", self.store.chat_context())
         text = f"（刚才的信号断了一下：{message}）\n先用离线的方式陪你：{fallback}"
         self.store.append_chat("assistant", text)
         self._add_bubble("assistant", text)
@@ -412,7 +487,11 @@ class ChatPage(QWidget):
 
     def _finish_busy(self) -> None:
         self._busy = False
-        self.send_btn.setEnabled(True)
+        for widget in (self.send_btn, self.sessions, self.create, self.clear_btn, self.mode):
+            widget.setEnabled(True)
+        if self._worker:
+            self._worker.deleteLater()
+            self._worker = None
         self.input.setFocus()
 
     def clear_chat(self) -> None:
@@ -421,7 +500,7 @@ class ChatPage(QWidget):
         if not ConfirmDialog.ask(
             self.window(),
             "清空对话",
-            "要清空和 Black 的本地对话记录吗？过去的文字会从这个窗口消失，但学习计时与手札不受影响。",
+            f"要清空和{self.store.chat_speaker}的本地对话记录吗？过去的文字会从这个窗口消失，但学习计时与手札不受影响。",
             "清空",
             danger=True,
         ):

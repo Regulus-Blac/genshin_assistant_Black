@@ -865,6 +865,10 @@ install_qss_hook()
 
 
 def apply_theme(app: QApplication) -> None:
+    if not hasattr(app, "_wheel_guard"):
+        from .wheel import WheelGuard
+        app._wheel_guard = WheelGuard(app)
+        app.installEventFilter(app._wheel_guard)
     init_fonts()
     app.setFont(font(13, SANS))
     if app.style().objectName().lower() != "fusion":

@@ -295,10 +295,18 @@ def safe_filename(name: str, max_len: int = 86) -> str:
 
 def track_name(title: str) -> str:
     """Keep the song title, region/version and track number when identifiable."""
+    from .track_titles import TITLES
+    source = re.search(r"\[(BV\w{10})(?:_p(\d+))?\]$", title.strip())
+    if source:
+        known = TITLES.get((source[1], int(source[2] or 1)))
+        if known:
+            return known
     title = re.sub(r"\s*\[BV[\w-]+\]$", "", title.strip())
     clean = re.sub(r"[\[【](?:无损|Hi-?Res|高音质|完整版|音质|音乐|FLAC|[\s/·+])+[\]】]", "", title, flags=re.I).strip()
     if not re.search(r"原神|Genshin", clean, re.I):
         return clean or title
+    if re.search(r"\d+\s*首", clean) and not re.search(r"\bp\d+\b", clean, re.I):
+        return clean
     region = re.search(r"蒙德|璃月|稻妻|须弥|枫丹|纳塔|至冬|层岩巨渊|渊下宫|龙脊雪山|挪德卡莱|枫丹廷|金苹果群岛", clean)
     version = re.search(r"(?<!\d)[1-9]\.\d(?!\d)", clean)
     part = re.search(r"(?:\bp|第)\s*(\d{1,4})(?:[话集P]|[\s._、-])+\s*", clean, re.I)
@@ -432,6 +440,9 @@ def _import_audio(url, output_dir, work, ffmpeg, progress):
                 if not prepared.is_file():
                     raise RuntimeError("转换完成后没有找到 MP3 文件")
                 title = str(info.get("title") or info.get("id") or "BGM")
+                source_id = str(info.get("id") or "")
+                if re.fullmatch(r"BV\w{10}(?:_p\d+)?", source_id):
+                    title += f" [{source_id}]"
                 target = _unique_path(output_dir, track_name(title), ".mp3")
                 prepared.rename(target)
                 progress(100, "已保存 MP3")

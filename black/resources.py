@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import re
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -42,6 +43,10 @@ def fetch(url: str, **params) -> bytes:
         url = "https:" + url
     host = urlsplit(url).hostname or ""
     headers = {"User-Agent": UA}
+    if host.endswith(".mihoyo.com"):
+        headers.update({"Referer": "https://baike.mihoyo.com/", "Accept-Encoding": "identity"})
+    if host.endswith(".biligame.com"):
+        headers["Referer"] = "https://wiki.biligame.com/"
     if host == "bbs-api.miyoushe.com":
         headers["Referer"] = "https://www.miyoushe.com/"
     if host.endswith((".pixiv.net", ".pximg.net")):
@@ -150,6 +155,23 @@ def picture(raw: bytes, size: int) -> Image.Image:
         return ImageOps.exif_transpose(img).convert("RGBA")
 
 
+def voice_bytes(raw):
+    """Some public voice clips use Ogg inside a file named .mp3."""
+    if not raw.startswith(b"OggS"):
+        return raw
+    from .media_import import ffmpeg_executable
+    executable = ffmpeg_executable()
+    if not executable:
+        raise ValueError("转换语音需要 FFmpeg")
+    result = subprocess.run(
+        [executable, "-v", "error", "-f", "ogg", "-i", "pipe:0", "-vn",
+         "-codec:a", "libmp3lame", "-b:a", "128k", "-f", "mp3", "pipe:1"],
+        input=raw, capture_output=True, timeout=25, check=True,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    return result.stdout
+
+
 def save_batch(name, pronoun, kind, rows):
     if not re.fullmatch(r"[\w ·\-]{1,36}", name) or Path(name).is_reserved():
         raise ValueError("角色名请使用中英文、数字、空格、间隔号或短横线")
@@ -163,11 +185,20 @@ def save_batch(name, pronoun, kind, rows):
     added = 0
     for row in rows:
         try:
+            if isinstance(row.media, str) and row.media and any(
+                old.get("remote") == row.media and old.get("kind") == kind and
+                ((LIBRARY / (key + ".png")).exists() if kind == "立绘"
+                 else (VOICE_DIR / name / old["file"]).exists())
+                for key, old in items.items()
+            ):
+                continue
             raw = media_bytes(row) if row.media else row.text.encode()
             key = hashlib.sha256(kind.encode() + raw).hexdigest()[:24]
             if key in items:
                 continue
             item = dict(title=row.title, source=row.source, text=row.text, kind=kind)
+            if isinstance(row.media, str) and row.media and "?" not in row.media:
+                item["remote"] = row.media
             if kind == "立绘":
                 image = picture(raw, 2560)
                 item["orientation"] = "portrait" if image.width <= image.height else "landscape"
@@ -178,6 +209,8 @@ def save_batch(name, pronoun, kind, rows):
                 suffix = Path(str(row.media).split("?")[0]).suffix.lower()
                 if suffix not in AUDIO_SUFFIXES or not raw or raw.lstrip().startswith(b"<"):
                     raise ValueError("未取得有效语音")
+                if suffix == ".mp3":
+                    raw = voice_bytes(raw)
                 folder = VOICE_DIR / name
                 folder.mkdir(parents=True, exist_ok=True)
                 item["file"] = key + suffix

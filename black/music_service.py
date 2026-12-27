@@ -21,6 +21,8 @@ from typing import Callable
 
 import requests
 
+from .media_import import track_name
+
 # Must be set before QMediaPlayer chooses a backend.  See app.py for details.
 if sys.platform == "win32":
     os.environ.setdefault("QT_MULTIMEDIA_PREFERRED_PLUGINS", "windowsmediafoundation")
@@ -408,7 +410,7 @@ class MusicEngine(QObject):
     def play_local_folder(self, folder: str | Path, start_index: int = 0) -> list[Playable]:
         files = scan_folder(folder)
         items = [
-            Playable(title=p.stem, subtitle="本地曲库", path=p, duration=0)
+            Playable(title=track_name(p.stem), subtitle="本地曲库", path=p, duration=0)
             for p in files
         ]
         if items and 0 <= start_index < len(items):

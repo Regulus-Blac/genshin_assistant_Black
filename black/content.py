@@ -184,16 +184,42 @@ def load_collection():
     from .collection import LIBRARY, library
 
     QUOTES[:] = [q for q in QUOTES if not q.get("collected")]
+    seen = {(q["speaker"], q["text"]) for q in QUOTES}
     for name, person in library().items():
         meta = SPEAKERS.setdefault(name, {"title": "旅途中的新朋友", "color": "#d9bc7d"})
         for key, item in person["items"].items():
             if item["kind"] == "立绘":
                 meta.setdefault("avatar", str(LIBRARY / (key + "-small.png")))
-            elif item.get("text"):
+            elif item.get("text") and (name, item["text"]) not in seen:
+                seen.add((name, item["text"]))
                 QUOTES.append(dict(speaker=name, text=item["text"], tags=["default", "focus"], collected=True))
 
 
 load_collection()
+
+
+def persona(name):
+    from .characters import all_characters
+    meta = next((x for x in all_characters() if x["name"] == name), {})
+    title = meta.get("title") or SPEAKERS.get(name, {}).get("title", "")
+    lines = [q["text"][:90] for q in QUOTES if q["speaker"] == name]
+    examples = " / ".join(lines[:3])
+    style = {
+        "沃雅妮莎": "语调轻柔，用水声、潮汐和歌声表达关心，允许安静的停顿。",
+        "钟离": "从容、博闻，讲究契约。习惯先解释缘由，再给可行的约定。",
+        "胡桃": "活泼机敏，偶尔打油诗，察觉对方低落时收起玩笑。",
+        "芙宁娜": "有舞台感，略带自豪地宣布计划，私下细心体贴。",
+        "纳西妲": "好奇、耐心，用简单的比喻和提问引导思考。",
+        "达达利亚": "爽朗好胜，称呼对方为伙伴，把难题当作切磋。",
+        "阿蕾奇诺": "克制而有分寸，指出关键，关心落实在行动上。",
+        "爱诺": "热衷机械发明，喜欢把大问题拆成小零件来理解。",
+        "伊涅芙": "以简洁的分析表达关心，平静中偶有幽默。",
+        "哥伦比娅": "安静、直接，偶尔用月光与歌声描绘感受。",
+        "薇斯纳": "像亲切而果断的指挥官，给出清晰的下一步。",
+        "桑多涅": "专注细节，措辞精确，偶尔用机械结构打比方。",
+        "Black": "住在书桌边的黑猫，嘴硬心软，温柔俏皮。",
+    }.get(name, f"参考原神中{name}的性格与说话方式。")
+    return f"身份与称号为「{title}」。{style}" + (f"语气样例「{examples}」。" if examples else "")
 
 
 def _clean(text: str) -> str:
@@ -223,6 +249,10 @@ def pick_quote(
     rng = rng or random.Random()
     exclude = exclude or set()
     source_pool = [q for q in QUOTES if not speaker or q["speaker"] == speaker]
+    if not source_pool and speaker:
+        return {"speaker": speaker, "tags": ["default"], "text": rng.choice([
+            "接下来这一页，我陪你慢慢读。", "路标就在前面。把这一小节走完，再休息吧。",
+            "要不要把刚才那个难点讲给我听？有时说出来，思路就清楚了。"])}
     if not source_pool:
         source_pool = list(QUOTES)
     now_tags = list(tags or [])
@@ -323,7 +353,14 @@ def offline_reply(text: str, context: dict | None = None) -> str:
     today = context.get("today_text", "0 分钟")
     active = context.get("active_name")
 
+    speaker = context.get("speaker", "Black")
+    if "几点" in text or "现在时间" in text:
+        return "现在是 " + context.get("local_time", datetime.now().strftime("%H:%M:%S"))
+    if any(k in text for k in ("进度", "目标", "学了多久")) and context.get("progress"):
+        return "今天的手札里记着这些。\n" + "\n".join(context["progress"])
     if any(k in text for k in ("你是谁", "名字", "black")):
+        if speaker != "Black":
+            return f"我是{speaker}。今天由我陪你修习。"
         return "我是 Black，一只住在你书桌边的黑猫。平时替你看时间、记手札，偶尔借提瓦特朋友们的嘴说几句鼓励的话。"
     if any(k in text for k in ("累", "困", "难受", "焦虑", "摆烂", "不想学")):
         return "那就先不要逼自己。离开椅子，喝口水，走两分钟。回来之后只学十分钟也可以——我陪你数着。"
@@ -335,18 +372,20 @@ def offline_reply(text: str, context: dict | None = None) -> str:
             return f"你正在修习「{active}」。我这边计时没有停，先专心把这一段走完吧。"
         return "那就点一下卡片上的开始键。我会把这段时间记进手札，也会在合适的时候提醒你休息。"
     if any(k in text for k in ("音乐", "歌", "bgm", "听歌")):
-        return "去「乐音」页吧。本地曲库里有两首我写的环境乐，也可以联网找歌。别让选歌比学习还久哦。"
+        return "去「乐音」页吧。本地曲库里有环境乐，也可以联网找歌。别让选歌比学习还久哦。"
     if any(k in text for k in ("手札", "记录", "总结")):
         return "每天的学习会自动写成一页手札，点左边的「手札」就能看到。计时暂停和退出时，我也会补写。"
     if any(k in text for k in ("谢谢", "爱你", "喜欢")):
+        if speaker != "Black":
+            return "我也很高兴能与你同行。今天又多了一段值得记下的旅程。"
         return "哼，猫可不是那么好哄的。……不过，尾巴尖轻轻摇了一下，就当没看见吧。"
     if any(k in text for k in ("你好", "在吗", "hi", "hello", "嗨")):
         return f"{greeting(name=context.get('name', '旅行者'))} 我在。{format_countdown_line(exams)} 要我陪你开始一段专注吗？"
     if any(k in text for k in ("加油", "鼓励", "安慰")):
-        q = pick_quote(context=context)
+        q = pick_quote(context=context, speaker=speaker)
         return f"{q['speaker']}：{q['text']}"
 
-    q = pick_quote(context=context)
+    q = pick_quote(context=context, speaker=speaker)
     return (
         "我听见了。现在还没有接入 AI，所以只能用自己的方式回答你——"
         f"但这句话我想认真说：{q['text']} 如果愿意，也可以去设置里填一个兼容 OpenAI 的接口，我就能陪你聊得更远。"

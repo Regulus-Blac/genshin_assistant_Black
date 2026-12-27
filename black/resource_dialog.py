@@ -35,6 +35,18 @@ class ResourceDialog(GenshinDialog):
         self.rows = []
         self.player = VoicePlayer(self)
         self.temp = TemporaryDirectory(ignore_cleanup_errors=True)
+        automatic = QHBoxLayout()
+        self.load_catalog = QPushButton("自动收录 · 载入角色")
+        self.load_catalog.setObjectName("Primary")
+        self.load_catalog.clicked.connect(self._catalog)
+        automatic.addWidget(self.load_catalog)
+        self.auto_choice = QComboBox()
+        self.auto_choice.addItem("选角色后自动获取立绘、语音和台词")
+        self.auto_choice.setEnabled(False)
+        self.auto_choice.activated.connect(self._automatic)
+        automatic.addWidget(self.auto_choice, 1)
+        self.body.addLayout(automatic)
+        self.add_note("自动优先匹配图鉴祈愿立绘与中文问候、闲聊。也可以在下方手动查找和预览。")
         self.name = QLineEdit(name)
         self.name.setPlaceholderText("目标角色名，可填写新角色")
         self.pronoun = QComboBox()
@@ -92,6 +104,39 @@ class ResourceDialog(GenshinDialog):
         self.source.currentTextChanged.connect(self._source)
         self.kind.currentTextChanged.connect(self._clear)
         self._source(self.source.currentText())
+
+    def _catalog(self):
+        from .auto_resources import catalog
+
+        def ready(entries):
+            self.auto_choice.clear()
+            self.auto_choice.addItem("请选择角色，选中后开始收录")
+            for name in sorted(entries):
+                self.auto_choice.addItem(name, entries[name])
+            self.auto_choice.setEnabled(True)
+            self.auto_choice.setCurrentText(self.name.text().strip())
+            self.status.setText(f"已载入 {len(entries)} 位角色。选择角色即可收录，已有资源会跳过。")
+            self.auto_choice.showPopup()
+
+        self._run(catalog, ready)
+
+    def _automatic(self, index):
+        from .auto_resources import collect
+        entry = self.auto_choice.itemData(index)
+        if not entry or self.worker:
+            return
+        self._clear()
+        self.name.setText(entry["name"])
+        self.pronoun.setCurrentIndex(0)
+
+        def saved(result):
+            added, errors = result
+            self.changed |= bool(added)
+            summary = f"{entry['name']} · 新增 {added} 项，已跳过相同内容。"
+            self.status.setText(summary + (errors[0][:100] if errors else ""))
+            self.status.setToolTip("\n".join(errors))
+
+        self._run(lambda: collect(entry), saved)
 
     def _source(self, source):
         self.kind.clear()

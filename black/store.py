@@ -49,7 +49,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "music_rate": 1.0,
     "local_order": [],
     "last_local_track": "",
-    "whisper_avatar": "派蒙",
+    "whisper_avatar": "@stage",
+    "companion_migrated": True,
     "character": "vodyanitsa",
     "character_order": [],
     "show_extra_art": True,
@@ -194,7 +195,6 @@ class Store:
         self.config_path.parent.mkdir(parents=True, exist_ok=True)
         self.chat_path = self.config_path.parent / "chat.json"
         self.data: dict = {}
-        self.chat: list[dict] = []
         self.recovered_note: str = ""
         self._last_saved: datetime | None = None
         self._load(now=now)
@@ -240,6 +240,9 @@ class Store:
         if not isinstance(data.get("settings"), dict):
             data["settings"] = {}
         settings = data["settings"]
+        if not settings.get("companion_migrated"):
+            settings["whisper_avatar"] = "@stage"
+            settings["companion_migrated"] = True
         if "ai_mode" not in settings:
             # 1.9.3 之前只支持 API：填过 Key 的老用户留在 API，其余新默认走免费网页版。
             settings["ai_mode"] = "api" if str(settings.get("api_key", "") or "").strip() else "web"
@@ -1064,6 +1067,7 @@ class Store:
         names = [sub["name"] for sub in running]
         return {
             "name": self.settings.get("user_name", "旅行者"),
+            "local_time": now.strftime("%Y-%m-%d %H:%M:%S") + " 周" + "一二三四五六日"[now.weekday()],
             "exams": exams,
             "today_seconds": overall["today_seconds"],
             "today_text": overall["today_text"],
@@ -1249,33 +1253,72 @@ class Store:
 
     # ------------------------------------------------------------------ chat
     def _load_chat(self) -> None:
-        if not self.chat_path.exists():
-            self.chat = []
-            return
-        try:
-            raw = json.loads(self.chat_path.read_text(encoding="utf-8"))
-            messages = raw.get("messages", []) if isinstance(raw, dict) else raw
-            self.chat = [m for m in messages if isinstance(m, dict) and m.get("role") in ("user", "assistant")]
-        except Exception:
-            self.chat = []
+        self.sessions = []
+        self.session_index = 0
+        if self.chat_path.exists():
+            try:
+                raw = json.loads(self.chat_path.read_text(encoding="utf-8"))
+                if isinstance(raw, dict) and "sessions" in raw:
+                    for session in raw["sessions"]:
+                        if isinstance(session, dict) and session.get("speaker") and isinstance(session.get("messages"), list):
+                            self.sessions.append(session)
+                    self.session_index = max(0, min(int(raw.get("active", 0)), len(self.sessions) - 1))
+                else:
+                    old = raw.get("messages", []) if isinstance(raw, dict) else raw
+                    if old:
+                        self.sessions.append({"speaker": "Black", "messages": old})
+                        self.session_index = 1
+            except (OSError, TypeError, ValueError):
+                pass
+        if self.session_index >= len(self.sessions):
+            from .characters import get_character
+            self.sessions.append({"speaker": get_character(self.settings["character"])["name"], "messages": []})
+        for session in self.sessions:
+            session["messages"] = [m for m in session["messages"] if isinstance(m, dict)
+                                   and m.get("role") in ("user", "assistant")][-MAX_CHAT:]
+
+    @property
+    def chat(self):
+        return self.sessions[self.session_index]["messages"]
+
+    @property
+    def chat_speaker(self):
+        return self.sessions[self.session_index]["speaker"]
+
+    def select_chat(self, index):
+        if 0 <= index < len(self.sessions):
+            self.session_index = index
+            self._save_chat()
+
+    def new_chat(self, speaker):
+        self.sessions.append({"speaker": speaker, "messages": []})
+        self.select_chat(len(self.sessions) - 1)
+
+    def chat_context(self):
+        now = datetime.now()
+        context = self.context(now)
+        context["speaker"] = self.chat_speaker
+        context["progress"] = [
+            f"{x['name']} {format_duration(x['today_seconds'])} / 目标 {x['goal_min']} 分钟"
+            + ("（计时中）" if x["active"] else "") for x in self.subjects(now)
+        ]
+        return context
 
     def append_chat(self, role: str, content: str) -> None:
-        self.chat.append(
-            {
-                "role": role,
-                "content": str(content)[:8000],
-                "time": datetime.now().isoformat(timespec="seconds"),
-            }
-        )
-        self.chat = self.chat[-MAX_CHAT:]
+        self.chat.append({"role": role, "content": str(content)[:8000],
+                          "time": datetime.now().isoformat(timespec="seconds")})
+        del self.chat[:-MAX_CHAT]
+        self._save_chat()
+
+    def _save_chat(self):
         self.chat_path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.chat_path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps({"messages": self.chat}, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.write_text(json.dumps({"sessions": self.sessions, "active": self.session_index}, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(tmp, self.chat_path)
 
     def clear_chat(self) -> None:
-        self.chat = []
-        self.chat_path.unlink(missing_ok=True)
+        self.chat.clear()
+        self._save_chat()
 
     # ------------------------------------------------------------------ export
     def export_backup(self) -> Path:

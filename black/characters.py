@@ -196,3 +196,16 @@ def art_path(name: str | Path) -> Path:
     """Resolve a look's art: absolute paths (user extras) or repo-relative."""
     path = Path(str(name))
     return path if path.is_absolute() else IMAGES / path
+
+def companion(name):
+    from .paths import avatar_path
+    from .content import SPEAKERS
+    meta = next((x for x in all_characters() if x["name"] == name), {})
+    info = SPEAKERS.get(name, {})
+    avatar = info.get("avatar")
+    if not avatar and meta:
+        look = default_look(meta)
+        avatar = str(art_path(look.get("thumb") or look["art"]))
+    return dict(speaker=name, path=avatar_path(avatar or "black.png"),
+                role=meta.get("title") or info.get("title", "同行伙伴"),
+                color=meta.get("color") or info.get("color", "#d9bc7d"))

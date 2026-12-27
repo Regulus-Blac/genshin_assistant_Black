@@ -457,6 +457,8 @@ class PlaylistAddDialog(GenshinDialog):
         for entry in source["entries"]:
             kind = str(entry.get("kind", "local"))
             title = str(entry.get("title") or Path(str(entry.get("path", ""))).stem)
+            if kind == "local":
+                title = track_name(Path(str(entry.get("path", ""))).stem or title)
             subtitle = str(entry.get("subtitle") or ("本地曲库" if kind == "local" else "在线曲目"))
             item = QListWidgetItem(f"{title}\n{subtitle}")
             item.setData(Qt.UserRole, entry)
@@ -1247,6 +1249,7 @@ class MusicPage(QWidget):
         ]
         path = str(entry.get("path", ""))
         if path:
+            bits.append(track_name(Path(path).stem))
             bits.append(Path(path).name)
             bits.append(Path(path).parent.name)
         return " ".join(bits).casefold()
@@ -1298,7 +1301,7 @@ class MusicPage(QWidget):
             title = str(entry.get("title") or (Path(str(entry.get("path", ""))).stem if kind == "local" else "在线曲目"))
             if kind == "local":
                 path = Path(str(entry.get("path", "")))
-                title = track_name(title)
+                title = track_name(path.stem or title)
                 subtitle = "本地曲库"
                 badge = path.suffix.lstrip(".").upper() or "LOCAL"
                 color = theme.GOLD_SOFT
@@ -1441,7 +1444,7 @@ class MusicPage(QWidget):
             if not path.is_file():
                 return None
             return Playable(
-                title=track_name(str(entry.get("title") or path.stem)),
+                title=track_name(path.stem),
                 subtitle=str(entry.get("subtitle") or "本地曲库"),
                 path=path,
             )
@@ -1762,7 +1765,7 @@ class MusicPage(QWidget):
 
     @staticmethod
     def _path_search_text(path: Path) -> str:
-        return f"{path.name} {path.parent.name}".casefold()
+        return f"{track_name(path.stem)} {path.name} {path.parent.name}".casefold()
 
     def _local_filtered_paths(self) -> list[Path]:
         query = ""

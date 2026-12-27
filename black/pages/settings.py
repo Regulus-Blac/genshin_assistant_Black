@@ -54,7 +54,7 @@ class SettingsDialog(GenshinDialog):
 
     # ------------------------------------------------------------------ ui
     def _build_body(self) -> None:
-        scroll = QScrollArea()
+        self.scroll = scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -151,9 +151,12 @@ class SettingsDialog(GenshinDialog):
         self.whisper_avatar_combo.addItem(
             theme.icon("sparkle", theme.GOLD, 20), "随机（每次换一位）", RANDOM_CHOICE
         )
+        self.whisper_avatar_combo.addItem("跟随看板角色", "@stage")
         for item in WHISPER_AVATARS:
             self.whisper_avatar_combo.addItem(QIcon(str(item["path"])), item["name"], item["speaker"])
-        if current_choice == RANDOM_CHOICE:
+        if current_choice == "@stage":
+            avatar_idx = self.whisper_avatar_combo.findData("@stage")
+        elif current_choice == RANDOM_CHOICE:
             avatar_idx = 0
         else:
             avatar_idx = self.whisper_avatar_combo.findData(current_persona["speaker"])
@@ -172,7 +175,7 @@ class SettingsDialog(GenshinDialog):
 
         self.whisper_toggle = ToggleSwitch(bool(self.store.settings.get("desktop_whisper", True)))
         s.addWidget(self._label("自动弹出"), 3, 0)
-        s.addWidget(self._with_desc(self.whisper_toggle, "关闭后不再自动弹出，但仍可以用顶部的星星按钮手动叫 Black 说话。"), 3, 1)
+        s.addWidget(self._with_desc(self.whisper_toggle, "关闭后不再自动弹出，但仍可以用顶部的星星按钮手动邀请角色说话。"), 3, 1)
 
         self.tts_toggle = ToggleSwitch(bool(self.store.settings.get("tts_enabled", False)))
         s.addWidget(self._label("朗读台词"), 4, 0)
@@ -267,7 +270,7 @@ class SettingsDialog(GenshinDialog):
 
         # -- AI --
         lay.addWidget(self._section("AI 对话", "DEEPSEEK WEB · OPENAI COMPATIBLE"))
-        ai_frame = QFrame()
+        self.ai_frame = ai_frame = QFrame()
         ai_frame.setStyleSheet(
             "QFrame { background: rgba(8,14,21,75); border: 1px solid rgba(217,188,125,20); border-radius: 9px; }"
         )
@@ -328,7 +331,7 @@ class SettingsDialog(GenshinDialog):
         self.web_eye_btn = QPushButton("显示")
         self.web_eye_btn.setObjectName("Ghost")
         self.web_eye_btn.setCursor(Qt.PointingHandCursor)
-        self.web_eye_btn.setFixedSize(48, 31)
+        self.web_eye_btn.setFixedSize(76, 34)
         self.web_eye_btn.clicked.connect(self._toggle_web_token_eye)
         token_row.addWidget(self.web_eye_btn)
         wg.addWidget(self._label("登录凭证"), 0, 0)
@@ -387,7 +390,7 @@ class SettingsDialog(GenshinDialog):
         self.eye_btn = QPushButton("显示")
         self.eye_btn.setObjectName("Ghost")
         self.eye_btn.setCursor(Qt.PointingHandCursor)
-        self.eye_btn.setFixedSize(48, 31)
+        self.eye_btn.setFixedSize(76, 34)
         self.eye_btn.clicked.connect(self._toggle_key_eye)
         key_row.addWidget(self.eye_btn)
         ag.addWidget(self._label("API Key"), 2, 0)

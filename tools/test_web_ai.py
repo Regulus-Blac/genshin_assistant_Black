@@ -282,7 +282,7 @@ def check_ui(base: str) -> None:
     assert store.chat[-1]["content"] == REPLY, store.chat[-1]
     assert "思维链" not in store.chat[-1]["content"]
     first_prompt = state["completions"][before]["prompt"]
-    assert "你是 Black" in first_prompt and "项目说明" in first_prompt
+    assert f"你是 {store.chat_speaker}" in first_prompt and "项目说明" in first_prompt
     assert first_prompt.rstrip().endswith("旅行者：我有点学不进去")
     assert "二十分钟" not in first_prompt
 
@@ -347,8 +347,10 @@ def check_ui(base: str) -> None:
     store.save()
     print("legacy migration OK")
 
-    window._shutting_down = True
+    window._shutdown()
     window.close()
+    window.deleteLater()
+    QTest.qWait(100)
     app.quit()
 
 
