@@ -6,47 +6,49 @@ import random
 import re
 from datetime import datetime
 
+from .aliases import nickname
+
 SPEAKERS: dict[str, dict] = {
     "Black": {"avatar": "black.png", "color": "#d9bc7d", "title": "夜之眷属 · 你的书桌猫"},
-    "温迪": {"avatar": "venti.png", "color": "#7fd8c8", "title": "风色诗人"},
-    "钟离": {"avatar": "zhongli.png", "color": "#d8b26a", "title": "往生堂客卿"},
-    "纳西妲": {"avatar": "nahida_official.png", "color": "#9fd08a", "title": "小吉祥草王"},
-    "胡桃": {"avatar": "hutao.jpg", "color": "#e58b70", "title": "往生堂第七十七代堂主"},
-    "可莉": {"avatar": "klee_official.png", "color": "#ef9c82", "title": "火花骑士"},
-    "刻晴": {"avatar": "keqing.jpg", "color": "#b79bea", "title": "玉衡星"},
-    "芙宁娜": {"avatar": "furina.png", "color": "#79c7eb", "title": "众水、众方、众民与众律法的女王"},
-    "雷电将军": {"avatar": "raiden.jpg", "color": "#b9a4ea", "title": "一心净土"},
-    "八重神子": {"avatar": "yae.jpg", "color": "#e7a0b8", "title": "鸣神大社宫司"},
-    "珊瑚宫心海": {"avatar": "kokomi.jpg", "color": "#93cbdf", "title": "现人神巫女"},
-    "宵宫": {"avatar": "yoimiya.jpg", "color": "#efb174", "title": "夏祭的女王"},
-    "芭芭拉": {"avatar": "barbara.jpg", "color": "#8bc6ed", "title": "闪耀偶像"},
+    "温迪": {"avatar": "venti.png", "color": "#7fd8c8", "title": nickname("温迪")},
+    "钟离": {"avatar": "zhongli.png", "color": "#d8b26a", "title": nickname("钟离")},
+    "纳西妲": {"avatar": "nahida_official.png", "color": "#9fd08a", "title": nickname("纳西妲")},
+    "胡桃": {"avatar": "hutao.jpg", "color": "#e58b70", "title": nickname("胡桃")},
+    "可莉": {"avatar": "klee_official.png", "color": "#ef9c82", "title": nickname("可莉")},
+    "刻晴": {"avatar": "keqing.jpg", "color": "#b79bea", "title": nickname("刻晴")},
+    "芙宁娜": {"avatar": "furina.png", "color": "#79c7eb", "title": nickname("芙宁娜")},
+    "雷电将军": {"avatar": "raiden.jpg", "color": "#b9a4ea", "title": nickname("雷电将军")},
+    "八重神子": {"avatar": "yae.jpg", "color": "#e7a0b8", "title": nickname("八重神子")},
+    "珊瑚宫心海": {"avatar": "kokomi.jpg", "color": "#93cbdf", "title": nickname("珊瑚宫心海")},
+    "宵宫": {"avatar": "yoimiya.jpg", "color": "#efb174", "title": nickname("宵宫")},
+    "芭芭拉": {"avatar": "barbara.jpg", "color": "#8bc6ed", "title": nickname("芭芭拉")},
     "派蒙": {"avatar": "paimon.png", "color": "#e8ddbd", "title": "最好的向导"},
     "荧": {"avatar": "lumine.jpg", "color": "#e6d49b", "title": "旅行者"},
     "空": {"avatar": "aether.png", "color": "#e6d49b", "title": "旅行者"},
-    "菲谢尔": {"avatar": "fischl.jpg", "color": "#b799da", "title": "断罪皇女"},
-    "桑多涅": {"avatar": "sandrone.jpg", "color": "#c7b5ce", "title": "木偶"},
-    "沃雅妮莎": {"avatar": "black.png", "color": "#7fd3d1", "title": "潮声中的歌者"},
+    "菲谢尔": {"avatar": "fischl.jpg", "color": "#b799da", "title": nickname("菲谢尔")},
+    "桑多涅": {"avatar": "sandrone.jpg", "color": "#c7b5ce", "title": nickname("桑多涅")},
+    "沃雅妮莎": {"avatar": "black.png", "color": "#7fd3d1", "title": nickname("沃雅妮莎")},
     "小王子": {"avatar": "brand_night.png", "color": "#d9bc7d", "title": "猫尾酒馆的黑色小王子"},
     "彩特琳德": {"avatar": "brand_day.png", "color": "#b9c7e8", "title": "白鸦的旅人"},
     # 1.7.2: 蒙德与璃月的老朋友
-    "琴": {"avatar": "jean.png", "color": "#82d6c6", "title": "蒲公英骑士"},
-    "迪卢克": {"avatar": "diluc.png", "color": "#ec9b7b", "title": "晨曦的暗面"},
-    "安柏": {"avatar": "amber.png", "color": "#ec9b7b", "title": "飞行冠军"},
-    "丽莎": {"avatar": "lisa.png", "color": "#bda0e8", "title": "蔷薇魔女"},
-    "凯亚": {"avatar": "kaeya.png", "color": "#a9dfe8", "title": "寒风剑士"},
-    "香菱": {"avatar": "xiangling.png", "color": "#ec9b7b", "title": "万民百味"},
-    "北斗": {"avatar": "beidou.png", "color": "#bda0e8", "title": "无冕的龙王"},
-    "凝光": {"avatar": "ningguang.png", "color": "#e0bd78", "title": "掩月天权"},
-    "诺艾尔": {"avatar": "noelle.png", "color": "#e0bd78", "title": "未授勋之花"},
-    "班尼特": {"avatar": "bennett.png", "color": "#ec9b7b", "title": "命运试金石"},
-    "重云": {"avatar": "chongyun.png", "color": "#a9dfe8", "title": "雪融有踪"},
-    "行秋": {"avatar": "xingqiu.png", "color": "#72cfe4", "title": "少年春衫薄"},
-    "雷泽": {"avatar": "razor.png", "color": "#bda0e8", "title": "狼少年"},
-    "迪奥娜": {"avatar": "diona.png", "color": "#a9dfe8", "title": "猫尾特调"},
-    "砂糖": {"avatar": "sucrose.png", "color": "#82d6c6", "title": "无害甜度"},
-    "七七": {"avatar": "qiqi.png", "color": "#a9dfe8", "title": "冻冻回魂夜"},
-    "神里绫人": {"avatar": "ayato.png", "color": "#72cfe4", "title": "磐祭叶守"},
-    "云堇": {"avatar": "yunjin.png", "color": "#e0bd78", "title": "红毹婵娟"},
+    "琴": {"avatar": "jean.png", "color": "#82d6c6", "title": nickname("琴")},
+    "迪卢克": {"avatar": "diluc.png", "color": "#ec9b7b", "title": nickname("迪卢克")},
+    "安柏": {"avatar": "amber.png", "color": "#ec9b7b", "title": nickname("安柏")},
+    "丽莎": {"avatar": "lisa.png", "color": "#bda0e8", "title": nickname("丽莎")},
+    "凯亚": {"avatar": "kaeya.png", "color": "#a9dfe8", "title": nickname("凯亚")},
+    "香菱": {"avatar": "xiangling.png", "color": "#ec9b7b", "title": nickname("香菱")},
+    "北斗": {"avatar": "beidou.png", "color": "#bda0e8", "title": nickname("北斗")},
+    "凝光": {"avatar": "ningguang.png", "color": "#e0bd78", "title": nickname("凝光")},
+    "诺艾尔": {"avatar": "noelle.png", "color": "#e0bd78", "title": nickname("诺艾尔")},
+    "班尼特": {"avatar": "bennett.png", "color": "#ec9b7b", "title": nickname("班尼特")},
+    "重云": {"avatar": "chongyun.png", "color": "#a9dfe8", "title": nickname("重云")},
+    "行秋": {"avatar": "xingqiu.png", "color": "#72cfe4", "title": nickname("行秋")},
+    "雷泽": {"avatar": "razor.png", "color": "#bda0e8", "title": nickname("雷泽")},
+    "迪奥娜": {"avatar": "diona.png", "color": "#a9dfe8", "title": nickname("迪奥娜")},
+    "砂糖": {"avatar": "sucrose.png", "color": "#82d6c6", "title": nickname("砂糖")},
+    "七七": {"avatar": "qiqi.png", "color": "#a9dfe8", "title": nickname("七七")},
+    "神里绫人": {"avatar": "ayato.png", "color": "#72cfe4", "title": nickname("神里绫人")},
+    "云堇": {"avatar": "yunjin.png", "color": "#e0bd78", "title": nickname("云堇")},
 }
 
 # (speaker, text, tags)
@@ -186,7 +188,7 @@ def load_collection():
     QUOTES[:] = [q for q in QUOTES if not q.get("collected")]
     seen = {(q["speaker"], q["text"]) for q in QUOTES}
     for name, person in library().items():
-        meta = SPEAKERS.setdefault(name, {"title": "旅途中的新朋友", "color": "#d9bc7d"})
+        meta = SPEAKERS.setdefault(name, {"title": nickname(name, "新伙伴"), "color": "#d9bc7d"})
         for key, item in person["items"].items():
             if item["kind"] == "立绘":
                 meta.setdefault("avatar", str(LIBRARY / (key + "-small.png")))
@@ -198,28 +200,26 @@ def load_collection():
 load_collection()
 
 
+def course_terms(text):
+    terms = {
+        "计网": "计算机网络", "计组": "计算机组成原理", "数电": "数字电子技术",
+        "模电": "模拟电子技术", "线代": "线性代数", "高数": "高等数学",
+        "大物": "大学物理", "离散": "离散数学", "马原": "马克思主义基本原理",
+    }
+    return {short: full for short, full in terms.items() if short in text and
+            not (short == "计网" and re.search(r"会计网(?:络|课|站|校|上)", text))}
+
+
 def persona(name):
+    from .personas import PROFILES
     from .characters import all_characters
+
+    profile = PROFILES.get(name)
+    if profile:
+        facts = f"生日是{profile.birthday}，元素是{profile.element}。" if profile.birthday else ""
+        return f"【身份】{profile.identity}。{facts}【说话方式】{profile.voice}"
     meta = next((x for x in all_characters() if x["name"] == name), {})
-    title = meta.get("title") or SPEAKERS.get(name, {}).get("title", "")
-    lines = [q["text"][:90] for q in QUOTES if q["speaker"] == name]
-    examples = " / ".join(lines[:3])
-    style = {
-        "沃雅妮莎": "语调轻柔，用水声、潮汐和歌声表达关心，允许安静的停顿。",
-        "钟离": "从容、博闻，讲究契约。习惯先解释缘由，再给可行的约定。",
-        "胡桃": "活泼机敏，偶尔打油诗，察觉对方低落时收起玩笑。",
-        "芙宁娜": "有舞台感，略带自豪地宣布计划，私下细心体贴。",
-        "纳西妲": "好奇、耐心，用简单的比喻和提问引导思考。",
-        "达达利亚": "爽朗好胜，称呼对方为伙伴，把难题当作切磋。",
-        "阿蕾奇诺": "克制而有分寸，指出关键，关心落实在行动上。",
-        "爱诺": "热衷机械发明，喜欢把大问题拆成小零件来理解。",
-        "伊涅芙": "以简洁的分析表达关心，平静中偶有幽默。",
-        "哥伦比娅": "安静、直接，偶尔用月光与歌声描绘感受。",
-        "薇斯纳": "像亲切而果断的指挥官，给出清晰的下一步。",
-        "桑多涅": "专注细节，措辞精确，偶尔用机械结构打比方。",
-        "Black": "住在书桌边的黑猫，嘴硬心软，温柔俏皮。",
-    }.get(name, f"参考原神中{name}的性格与说话方式。")
-    return f"身份与称号为「{title}」。{style}" + (f"语气样例「{examples}」。" if examples else "")
+    return f"【身份】{meta.get('title', '旅行者的同行者')}。自然亲切，未知的个人资料不要猜。"
 
 
 def _clean(text: str) -> str:
@@ -354,6 +354,24 @@ def offline_reply(text: str, context: dict | None = None) -> str:
     active = context.get("active_name")
 
     speaker = context.get("speaker", "Black")
+    from .personas import PROFILES
+    profile = PROFILES.get(speaker)
+    answers = []
+    if "生日" in text and any(w in text for w in ("你", "几月", "哪天", "什么时候", speaker)):
+        if profile and profile.birthday:
+            if speaker == "沃雅妮莎":
+                answers.append(f"{profile.birthday}！怎么，打算给我个惊喜？那我先装作没听见好啦。")
+            else:
+                answers.append(f"我的生日是{profile.birthday}。")
+        else:
+            answers.append("我的资料里还没写生日。")
+    if "计算机网络" in text or "计网" in course_terms(text):
+        answers.append("计网，也就是计算机网络，我可以陪你学。入门不难，容易混的是不同层各管什么。"
+                       "拿看直播来说，DNS 帮你找服务器地址，IP 负责把数据包送到目的地。")
+    if "英超" in text and any(w in text for w in ("今晚", "赛程", "比赛", "今天", "明天")):
+        answers.append(context.get("schedule") or "这次没能核实赛程，我就不猜开球时间了。")
+    if answers:
+        return "\n".join(answers)
     if "几点" in text or "现在时间" in text:
         return "现在是 " + context.get("local_time", datetime.now().strftime("%H:%M:%S"))
     if any(k in text for k in ("进度", "目标", "学了多久")) and context.get("progress"):

@@ -13,7 +13,6 @@ if TEST.exists():
     shutil.rmtree(TEST, ignore_errors=True)
 for name in ("data", "journal", "cache", "music"):
     (TEST / name).mkdir(parents=True)
-shutil.copyfile(ROOT / "data" / "black.json", TEST / "data" / "black.json")
 os.environ["BLACK_DATA_DIR"] = str(TEST / "data")
 os.environ["BLACK_JOURNAL_DIR"] = str(TEST / "journal")
 os.environ["BLACK_CACHE_DIR"] = str(TEST / "cache")
@@ -129,6 +128,9 @@ def main() -> int:
     again.close()
 
     win._shutdown()
+    win.close()
+    win.deleteLater()
+    QTest.qWait(100)
     app.quit()
     print("OK")
     return 0

@@ -477,6 +477,7 @@ class ConfirmDialog(GenshinDialog):
     def __init__(self, parent: QWidget | None, title: str, message: str, confirm_text: str = "确定", danger: bool = False) -> None:
         super().__init__(parent, title, "这一步会直接写入本地数据。", width=400)
         label = QLabel(message)
+        label.setTextFormat(Qt.PlainText)
         label.setWordWrap(True)
         label.setStyleSheet(f"font-size: 12px; color: {theme.TEXT_SOFT}; line-height: 150%;")
         self.body.addWidget(label)

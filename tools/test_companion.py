@@ -6,10 +6,10 @@ from tempfile import TemporaryDirectory
 from threading import Event
 from unittest.mock import patch
 
-from PyQt5.QtCore import Qt, QPoint, QPointF
+from PyQt5.QtCore import Qt, QPoint, QPointF, QTimer
 from PyQt5.QtGui import QWheelEvent
 from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication, QVBoxLayout, QSpinBox, QWidget, QComboBox, QTextEdit
+from PyQt5.QtWidgets import QApplication, QVBoxLayout, QSpinBox, QWidget, QComboBox, QTextEdit, QLabel
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -47,6 +47,19 @@ def test(base):
     win._goto_page(3)
     QTest.qWait(250)
     page = win.chat_page
+    preview = []
+
+    def inspect_card():
+        dialog = app.activeModalWidget()
+        combo = dialog.findChild(QComboBox)
+        for name in ("沃雅妮莎", "钟离"):
+            combo.setCurrentText(name)
+            preview.append(" ".join(label.text() for label in dialog.findChildren(QLabel)))
+        dialog.reject()
+
+    QTimer.singleShot(50, inspect_card)
+    page._new()
+    assert "3月29日" in preview[0] and "12月31日" in preview[1]
     assert win._whisper_persona()["speaker"] == store.chat_speaker
     page._switch_mode(0)
     assert ai.active_mode(store.settings) == ai.OFFLINE_MODE
@@ -82,8 +95,40 @@ def test(base):
     store._load_chat()
     assert store.chat_speaker == "钟离"
     win.grab().save(str(ROOT / "build/chat194.png"))
-    page._select(0)
-    assert store.chat[0]["content"] == "旧记录"
+    from black.dialogs import ConfirmDialog
+    from black.character_picker import CharacterPickerDialog
+    from PyQt5.QtWidgets import QLineEdit
+
+    def rename():
+        dialog = app.activeModalWidget()
+        dialog.findChild(QLineEdit).setText("  计网复习  ")
+        dialog.accept()
+
+    QTimer.singleShot(50, rename)
+    page.manage_btn.menu().actions()[0].trigger()
+    assert "计网复习" in page.sessions.currentText()
+    store.append_chat("user", "继续")
+    store._load_chat()
+    assert store.sessions[-1]["title"] == "计网复习"
+    with patch.object(ConfirmDialog, "ask", return_value=False):
+        page._delete()
+    assert store.chat[-1]["content"] == "继续"
+    with patch.object(ConfirmDialog, "ask", return_value=True):
+        page.clear_chat()
+        assert not store.chat and "计网复习" in page.sessions.currentText()
+        page._delete()
+        assert len(store.sessions) == 2
+        page._select(0)
+        assert store.chat[0]["content"] == "旧记录"
+        page._delete()
+        page._delete()
+    store._load_chat()
+    assert len(store.sessions) == 1 and not store.chat and store.chat_speaker == "胡桃"
+    picker = CharacterPickerDialog(win, "zhongli")
+    for alias, role in [("岩王爷", "钟离"), ("芙芙", "芙宁娜"), ("沃尔沃", "沃雅妮莎")]:
+        picker._query = alias
+        assert any(picker._matches(m) and m["name"] == role for m in picker._metas.values())
+    picker.deleteLater()
     dlg = SettingsDialog(win, store)
     dlg.show()
     QTest.qWait(100)

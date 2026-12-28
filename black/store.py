@@ -1067,7 +1067,7 @@ class Store:
         names = [sub["name"] for sub in running]
         return {
             "name": self.settings.get("user_name", "旅行者"),
-            "local_time": now.strftime("%Y-%m-%d %H:%M:%S") + " 周" + "一二三四五六日"[now.weekday()],
+            "local_time": now.astimezone().strftime("%Y-%m-%d %H:%M:%S UTC%z") + " 周" + "一二三四五六日"[now.weekday()],
             "exams": exams,
             "today_seconds": overall["today_seconds"],
             "today_text": overall["today_text"],
@@ -1315,6 +1315,29 @@ class Store:
         tmp = self.chat_path.with_suffix(".json.tmp")
         tmp.write_text(json.dumps({"sessions": self.sessions, "active": self.session_index}, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(tmp, self.chat_path)
+
+    def chat_label(self, index):
+        session = self.sessions[index]
+        messages = session["messages"]
+        title = session.get("title") or (" ".join(messages[0]["content"].split())[:18] if messages else "新对话")
+        return f"{session['speaker']} · {title}"
+
+    def rename_chat(self, title):
+        session = self.sessions[self.session_index]
+        title = " ".join(title.split())[:40]
+        if title:
+            session["title"] = title
+        else:
+            session.pop("title", None)
+        self._save_chat()
+
+    def delete_chat(self):
+        self.sessions.pop(self.session_index)
+        if not self.sessions:
+            from .characters import get_character
+            self.sessions.append({"speaker": get_character(self.settings["character"])["name"], "messages": []})
+        self.session_index = min(self.session_index, len(self.sessions) - 1)
+        self._save_chat()
 
     def clear_chat(self) -> None:
         self.chat.clear()

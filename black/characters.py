@@ -89,7 +89,7 @@ _FALLBACK = {
         {
             "id": "vodyanitsa",
             "name": "沃雅妮莎",
-            "title": "潮声中的歌者",
+            "title": "人鱼",
             "element": "hydro",
             "color": "#7fd3d1",
             "looks": [

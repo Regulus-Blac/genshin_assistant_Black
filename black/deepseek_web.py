@@ -354,7 +354,7 @@ def _extract_delta(chunk: dict, state: _DeltaState) -> tuple[str, str]:
             return thinking, content
         return "", ""
     # 新增 fragment 块 {"p": "response/fragments", "o": "APPEND", "v": [{type, content}]}
-    if p == "response/fragments" and isinstance(v, list):
+    if p == "response/fragments" and o != "BATCH" and isinstance(v, list):
         thinking = ""
         content = ""
         for frag in v:
@@ -374,23 +374,30 @@ def _extract_delta(chunk: dict, state: _DeltaState) -> tuple[str, str]:
                 state.fragment_count += 1
                 state.active_frag_index = state.fragment_count - 1
         return thinking, content
-    # BATCH 块 {"p": "response", "o": "BATCH", "v": [{p, v}, ...]}
-    if p == "response" and o == "BATCH" and isinstance(v, list):
-        thinking = ""
-        content = ""
+    # A batch can start with a SEARCH -> RESPONSE transition, then append the answer.
+    if o == "BATCH" and isinstance(v, list):
+        result = []
         for item in v:
-            if not isinstance(item, dict) or not isinstance(item.get("v"), str):
+            if not isinstance(item, dict):
                 continue
-            item_path = item.get("p")
-            kind = _fragment_type_for(item_path if isinstance(item_path, str) else None, state)
-            text = _clean_delta(item["v"])
-            if not text:
+            path = item.get("p") or ""
+            if not isinstance(path, str):
                 continue
-            if _is_thinking_type(kind):
-                thinking += text
-            else:
-                content += text
-        return thinking, content
+            if p and not path.startswith("response/"):
+                path = f"{p}/{path}".rstrip("/")
+            _, answer = _extract_delta({**item, "p": path}, state)
+            result.append(answer)
+        return "", "".join(result)
+    if isinstance(p, str) and p.endswith("/type") and isinstance(v, str):
+        match = _FRAGMENT_PATH.search(p)
+        if match:
+            index = int(match[1])
+            if index < 0:
+                index = state.active_frag_index
+            state.fragment_types[index] = v
+            state.active_frag_index = index
+            state.fragment_count = max(state.fragment_count, index + 1)
+        return "", ""
     # 增量追加块 {"p": "response/fragments/-1/content", "o": "APPEND", "v": "..."}
     if isinstance(v, str):
         text = _clean_delta(v)
@@ -399,6 +406,10 @@ def _extract_delta(chunk: dict, state: _DeltaState) -> tuple[str, str]:
         kind = _fragment_type_for(p if isinstance(p, str) else None, state)
         if _is_thinking_type(kind):
             return text, ""
+        if not _is_response_type(kind) or (p and not (
+            p in ("response/content", "content") or re.fullmatch(r"(?:response/)?fragments/-?\d+/content", p)
+        )):
+            return "", ""
         return "", text
     # 元数据 / 控制块
     return "", ""
@@ -407,10 +418,14 @@ def _extract_delta(chunk: dict, state: _DeltaState) -> tuple[str, str]:
 def _consume_completion(lines) -> str:
     state = _DeltaState()
     parts: list[str] = []
+    event = ""
     for raw in lines:
         if not raw:
             continue
         line = raw.decode("utf-8", "replace").strip() if isinstance(raw, bytes) else str(raw).strip()
+        if line.startswith("event:"):
+            event = line[6:].strip()
+            continue
         if not line.startswith("data:"):
             continue
         data = line[5:].strip()
@@ -422,7 +437,10 @@ def _consume_completion(lines) -> str:
             continue
         if not isinstance(chunk, dict):
             continue
+        if event == "error" or chunk.get("error") or chunk.get("code") not in (None, 0, "0"):
+            raise DeepSeekWebError("DeepSeek 网页版返回了错误事件，请稍后重试或关闭搜索。")
         _, content = _extract_delta(chunk, state)
+        event = ""
         if content:
             parts.append(content)
     return "".join(parts).strip()
@@ -554,6 +572,7 @@ def _stream_completion(
     pow_header: str,
     *,
     timeout,
+    search=False,
 ) -> str:
     payload = {
         "chat_session_id": session_id,
@@ -562,7 +581,7 @@ def _stream_completion(
         "prompt": prompt,
         "ref_file_ids": [],
         "thinking_enabled": False,
-        "search_enabled": False,
+        "search_enabled": bool(search),
         "action": None,
         "preempt": False,
     }
@@ -599,6 +618,8 @@ def _stream_completion(
             raise DeepSeekWebError(f"DeepSeek 网页版拒绝了这次提问：{msg or '请稍后重试'}")
         try:
             return _consume_completion(r.iter_lines(chunk_size=512))
+        except DeepSeekWebError:
+            raise
         except Exception as exc:
             timed_out = isinstance(exc, requests.Timeout) or "timeout" in type(exc).__name__.lower()
             if timed_out or "timed out" in str(exc).lower():
@@ -608,7 +629,7 @@ def _stream_completion(
         r.close()
 
 
-def web_chat(token: str, prompt: str, *, base: str = "", timeout=(12, 90)) -> str:
+def web_chat(token: str, prompt: str, *, base: str = "", timeout=(12, 90), search=False) -> str:
     """通过网页版问一次问题，返回正式回答正文（不含思维链）。"""
     token = normalize_web_token(token)
     if not token:
@@ -624,13 +645,13 @@ def web_chat(token: str, prompt: str, *, base: str = "", timeout=(12, 90)) -> st
         challenge = create_pow_challenge(http, base, token, timeout=(timeout[0], min(timeout[1], 30)))
         answer = solve_pow(challenge)
         header = build_pow_header(challenge, answer)
-        reply = _stream_completion(http, base, token, session_id, prompt, header, timeout=timeout)
+        reply = _stream_completion(http, base, token, session_id, prompt, header, timeout=timeout, search=search)
     finally:
         if session_id:
             delete_session(http, base, token, session_id)
         http.close()
     if not reply:
-        raise DeepSeekWebError("DeepSeek 网页版返回了空回复（可能只返回了思考过程），请再试一次。")
+        raise DeepSeekWebError("DeepSeek 网页版未返回可显示的正文，请尝试切换搜索模式。")
     return reply
 
 

@@ -225,7 +225,8 @@ def check_helpers() -> None:
         [{"role": "user", "content": "上一句"}, {"role": "assistant", "content": "上一答"}],
         "现在的问题",
     )
-    assert "你是 Black" in prompt and "项目说明" in prompt
+    assert "你是 Black" in prompt and "项目说明" not in prompt
+    assert "项目说明" in ai.build_system_prompt({}, "软件怎么用")
     assert "旅行者：上一句" in prompt and "Black：上一答" in prompt
     assert prompt.rstrip().endswith("旅行者：现在的问题")
     print("helpers OK")
@@ -248,6 +249,8 @@ def check_client(base: str) -> None:
     assert state["invalid_pow"] == 0
     assert state["sessions_deleted"] == ["session-1"], state["sessions_deleted"]
 
+    assert deepseek_web.web_chat(TOKEN, "查询最新天气", base=base, search=True) == REPLY
+    assert state["completions"][-1]["search_enabled"] is True
     failed: list[str] = []
     bad = ai.WebChatWorker("wrong-token", "ping", base)
     bad.failed.connect(failed.append)
@@ -282,7 +285,7 @@ def check_ui(base: str) -> None:
     assert store.chat[-1]["content"] == REPLY, store.chat[-1]
     assert "思维链" not in store.chat[-1]["content"]
     first_prompt = state["completions"][before]["prompt"]
-    assert f"你是 {store.chat_speaker}" in first_prompt and "项目说明" in first_prompt
+    assert f"你是 {store.chat_speaker}" in first_prompt and "项目说明" not in first_prompt
     assert first_prompt.rstrip().endswith("旅行者：我有点学不进去")
     assert "二十分钟" not in first_prompt
 

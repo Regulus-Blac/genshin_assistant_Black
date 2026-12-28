@@ -30,6 +30,7 @@ from PyQt5.QtWidgets import (
 )
 
 from . import theme
+from .aliases import ALIASES
 from .characters import all_characters, art_path, default_look, get_character, get_look
 from .dialogs import GenshinDialog
 
@@ -231,7 +232,7 @@ class CharacterPickerDialog(GenshinDialog):
         hay = " ".join(
             str(meta.get(key, "")) for key in ("name", "title", "id", "element")
         ).lower()
-        return self._query in hay
+        return self._query in hay or any(self._query in alias.lower() for alias in ALIASES.get(meta["name"], ()))
 
     def _rebuild_grid(self) -> None:
         grid = self._grid
@@ -304,7 +305,7 @@ class CharacterPickerDialog(GenshinDialog):
         self.body.addWidget(intro)
 
         self.search_edit = QLineEdit()
-        self.search_edit.setPlaceholderText("搜索角色（名字或称号），例如：芙宁娜、蒲公英骑士…")
+        self.search_edit.setPlaceholderText("搜索名字或昵称，如芙芙、老爷子、水龙王…")
         self.search_edit.setFixedHeight(32)
         self.search_edit.textChanged.connect(self._filter)
         self.body.addWidget(self.search_edit)

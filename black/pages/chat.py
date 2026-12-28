@@ -5,7 +5,7 @@ from datetime import datetime
 from PyQt5.QtCore import QSize, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QKeyEvent
 from PyQt5.QtWidgets import (
-    QFrame, QComboBox,
+    QFrame, QComboBox, QMenu,
     QHBoxLayout,
     QLabel,
     QPlainTextEdit,
@@ -18,7 +18,7 @@ from PyQt5.QtWidgets import (
 )
 
 from .. import ai, theme
-from ..dialogs import ConfirmDialog, GenshinDialog
+from ..dialogs import ConfirmDialog, GenshinDialog, InputDialog
 from ..characters import all_characters, get_character, companion
 from ..widgets import Avatar
 
@@ -169,6 +169,14 @@ class ChatPage(QWidget):
             f"font-size: 9px; color: {theme.GOLD_SOFT}; background: rgba(217,188,125,12); "
             "border: 1px solid rgba(217,188,125,35); border-radius: 8px; padding: 3px 8px;"
         )
+        self.search_policy = QComboBox()
+        for label, key in (("自动搜索", "auto"), ("总是搜索", "always"), ("关闭搜索", "off")):
+            self.search_policy.addItem(label, key)
+        self.search_policy.setCurrentIndex(max(0, self.search_policy.findData(self.store.settings.get("chat_search", "auto"))))
+        self.search_policy.setToolTip("网页版可按需请求联网。问今晚英超时还会向 ESPN 查询公开赛程，仅发送日期。")
+        self.search_policy.activated.connect(
+            lambda i: self.store.update_settings(chat_search=self.search_policy.itemData(i)))
+        header.addWidget(self.search_policy, 0, Qt.AlignBottom)
         header.addWidget(self.status, 0, Qt.AlignBottom)
         config_btn = QPushButton("接口设置")
         config_btn.setObjectName("TextButton")
@@ -176,12 +184,16 @@ class ChatPage(QWidget):
         config_btn.setStyleSheet(f"font-size: 10px; color: {theme.GOLD_SOFT};")
         config_btn.clicked.connect(self.open_settings_requested)
         header.addWidget(config_btn, 0, Qt.AlignBottom)
-        self.clear_btn = clear_btn = QPushButton("清空")
-        clear_btn.setObjectName("TextButton")
-        clear_btn.setCursor(Qt.PointingHandCursor)
-        clear_btn.setStyleSheet(f"font-size: 10px; color: {theme.FAINT};")
-        clear_btn.clicked.connect(self.clear_chat)
-        header.addWidget(clear_btn, 0, Qt.AlignBottom)
+        self.manage_btn = QPushButton("管理对话")
+        self.manage_btn.setObjectName("TextButton")
+        self.manage_btn.setCursor(Qt.PointingHandCursor)
+        menu = QMenu(self.manage_btn)
+        menu.addAction("重命名对话", self._rename)
+        menu.addAction("清空消息", self.clear_chat)
+        menu.addSeparator()
+        menu.addAction("删除对话", self._delete)
+        self.manage_btn.setMenu(menu)
+        header.addWidget(self.manage_btn, 0, Qt.AlignBottom)
         root.addLayout(header)
         root.addSpacing(6)
         controls = QHBoxLayout()
@@ -287,6 +299,20 @@ class ChatPage(QWidget):
         choices.addItems([m["name"] for m in all_characters()] + ["Black"])
         choices.setCurrentText(get_character(self.store.settings["character"])["name"])
         dialog.body.addWidget(choices)
+        from ..personas import PROFILES
+        card = dialog.add_note("")
+        card.setTextFormat(Qt.PlainText)
+
+        def preview(name):
+            profile = PROFILES.get(name)
+            if not profile:
+                card.setText("自定义同行者 · 尚无内置角色档案")
+                return
+            basic = f"生日 {profile.birthday}  ·  {profile.element}元素" if profile.birthday else ""
+            card.setText("\n".join(x for x in (profile.identity, basic, profile.voice) if x))
+
+        choices.currentTextChanged.connect(preview)
+        preview(choices.currentText())
         dialog.add_button("取消").clicked.connect(dialog.reject)
         dialog.add_button("开始交谈", primary=True).clicked.connect(dialog.accept)
         if dialog.exec_():
@@ -311,7 +337,9 @@ class ChatPage(QWidget):
     def refresh_status(self) -> None:
         settings = self.store.settings
         mode = ai.configured_mode(settings)
-        self.mode.setCurrentIndex(self.mode.findData(ai.active_mode(settings)))
+        active = ai.active_mode(settings)
+        self.search_policy.setVisible(active == ai.WEB_MODE)
+        self.mode.setCurrentIndex(self.mode.findData(active))
         if not settings.get("ai_online", True):
             self.status.setText("离线陪伴")
             self.status.setStyleSheet(f"font-size: 9px; color: {theme.GOLD_SOFT};")
@@ -352,10 +380,8 @@ class ChatPage(QWidget):
     def _render_history(self) -> None:
         self.persona = companion(self.store.chat_speaker)
         self.sessions.clear()
-        for i, session in enumerate(self.store.sessions):
-            messages = session["messages"]
-            brief = messages[0]["content"][:14] if messages else "新对话"
-            self.sessions.addItem(f"{session['speaker']} · {i+1}  {brief}")
+        for i in range(len(self.store.sessions)):
+            self.sessions.addItem(self.store.chat_label(i))
         self.sessions.setCurrentIndex(self.store.session_index)
         self.input.setPlaceholderText(f"和{self.store.chat_speaker}说点什么…   Enter 发送，Shift+Enter 换行")
         self.input.clear()
@@ -423,10 +449,9 @@ class ChatPage(QWidget):
         self.store.append_chat("user", text)
         self._add_bubble("user", text)
         self._busy = True
-        for widget in (self.send_btn, self.sessions, self.create, self.clear_btn, self.mode):
+        for widget in (self.send_btn, self.sessions, self.create, self.manage_btn, self.mode, self.search_policy):
             widget.setEnabled(False)
-        self.sessions.setItemText(self.store.session_index,
-            f"{self.store.chat_speaker} · {self.store.session_index+1}  {self.store.chat[0]['content'][:14]}")
+        self.sessions.setItemText(self.store.session_index, self.store.chat_label(self.store.session_index))
         settings = self.store.settings
         mode = ai.active_mode(settings)
         if mode == ai.OFFLINE_MODE:
@@ -435,15 +460,17 @@ class ChatPage(QWidget):
             return
         context = self.store.chat_context()
         if mode == ai.WEB_MODE:
+            search = ai.wants_search(text, self.search_policy.currentData())
+            self.status.setText("正在请求联网搜索" if search else "DeepSeek 网页版")
             history = self.store.chat[:-1][-10:]
             worker: ai.ChatWorker | ai.WebChatWorker = ai.WebChatWorker(
                 ai.web_token_of(settings),
-                ai.build_web_prompt(context, history, text),
+                ai.build_web_prompt(context, history, text, search=search),
                 str(settings.get("web_base", "") or ""),
-                self,
+                self, search=search, question=text, auto_search=self.search_policy.currentData() == "auto",
             )
         else:
-            messages = [{"role": "system", "content": ai.build_system_prompt(context)}]
+            messages = [{"role": "system", "content": ai.build_system_prompt(context, text)}]
             for m in self.store.chat[-14:]:
                 messages.append({"role": m.get("role", "user"), "content": m.get("content", "")})
             worker = ai.ChatWorker(
@@ -472,13 +499,18 @@ class ChatPage(QWidget):
 
     def _on_ai_ok(self, reply: str) -> None:
         self._set_typing(False)
+        schedule = getattr(self._worker, "schedule", "")
+        if schedule and "espn.com" not in reply.lower():
+            reply += "\n\n" + schedule.strip().splitlines()[-1]
         self.store.append_chat("assistant", reply)
         self._add_bubble("assistant", reply)
 
     def _on_ai_failed(self, message: str) -> None:
         self._set_typing(False)
-        fallback = ai.offline_reply_for("在吗", self.store.chat_context())
-        text = f"（刚才的信号断了一下：{message}）\n先用离线的方式陪你：{fallback}"
+        context = self.store.chat_context()
+        context["schedule"] = getattr(self._worker, "schedule", "")
+        fallback = ai.offline_reply_for(self.store.chat[-1]["content"], context)
+        text = f"（{message}以下为本地回复。）\n{fallback}"
         self.store.append_chat("assistant", text)
         self._add_bubble("assistant", text)
 
@@ -487,15 +519,38 @@ class ChatPage(QWidget):
 
     def _finish_busy(self) -> None:
         self._busy = False
-        for widget in (self.send_btn, self.sessions, self.create, self.clear_btn, self.mode):
+        self.refresh_status()
+        for widget in (self.send_btn, self.sessions, self.create, self.manage_btn, self.mode, self.search_policy):
             widget.setEnabled(True)
         if self._worker:
             self._worker.deleteLater()
             self._worker = None
         self.input.setFocus()
 
+    def _rename(self):
+        if self._busy:
+            return
+        index = self.store.session_index
+        dialog = InputDialog(self, "重命名对话", "对话名称（最多 40 字，留空恢复自动命名）",
+                             self.store.sessions[index].get("title", ""))
+        dialog._edit.setMaxLength(40)
+        if dialog.exec_():
+            self.store.rename_chat(dialog.value())
+            self.sessions.setItemText(index, self.store.chat_label(index))
+        dialog.deleteLater()
+
+    def _delete(self):
+        if self._busy:
+            return
+        label = self.store.chat_label(self.store.session_index)
+        if ConfirmDialog.ask(self.window(), "删除对话",
+                             f"删除「{label}」及全部消息？删除后无法恢复，其他对话不受影响。",
+                             "删除对话", danger=True):
+            self.store.delete_chat()
+            self._render_history()
+
     def clear_chat(self) -> None:
-        if not self.store.chat:
+        if self._busy or not self.store.chat:
             return
         if not ConfirmDialog.ask(
             self.window(),

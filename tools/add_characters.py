@@ -26,33 +26,34 @@ import requests  # noqa: E402
 from PIL import Image  # noqa: E402
 
 import build_gallery as bg  # noqa: E402
+from black.aliases import nickname  # noqa: E402
 from black.paths import ASSETS, AVATARS, IMAGES  # noqa: E402
 
 MANIFEST = ASSETS / "gallery.json"
 
-# (yatta route, gallery id, 中文称号)
+# (yatta route, gallery id)
 NEW_ROSTER = [
-    ("Jean", "jean", "蒲公英骑士"),
-    ("Diluc", "diluc", "晨曦的暗面"),
-    ("Amber", "amber", "飞行冠军"),
-    ("Lisa", "lisa", "蔷薇魔女"),
-    ("Kaeya", "kaeya", "寒风剑士"),
-    ("Barbara", "barbara", "闪耀偶像"),
-    ("Xiangling", "xiangling", "万民百味"),
-    ("Beidou", "beidou", "无冕的龙王"),
-    ("Ningguang", "ningguang", "掩月天权"),
-    ("Noelle", "noelle", "未授勋之花"),
-    ("Fischl", "fischl", "断罪皇女"),
-    ("Bennett", "bennett", "命运试金石"),
-    ("Chongyun", "chongyun", "雪融有踪"),
-    ("Xingqiu", "xingqiu", "少年春衫薄"),
-    ("Razor", "razor", "狼少年"),
-    ("Diona", "diona", "猫尾特调"),
-    ("Sucrose", "sucrose", "无害甜度"),
-    ("Qiqi", "qiqi", "冻冻回魂夜"),
-    ("Kamisato Ayato", "ayato", "磐祭叶守"),
-    ("Yun Jin", "yunjin", "红毹婵娟"),
-    ("Odette", "odette", "翾风回雪"),
+    ("Jean", "jean"),
+    ("Diluc", "diluc"),
+    ("Amber", "amber"),
+    ("Lisa", "lisa"),
+    ("Kaeya", "kaeya"),
+    ("Barbara", "barbara"),
+    ("Xiangling", "xiangling"),
+    ("Beidou", "beidou"),
+    ("Ningguang", "ningguang"),
+    ("Noelle", "noelle"),
+    ("Fischl", "fischl"),
+    ("Bennett", "bennett"),
+    ("Chongyun", "chongyun"),
+    ("Xingqiu", "xingqiu"),
+    ("Razor", "razor"),
+    ("Diona", "diona"),
+    ("Sucrose", "sucrose"),
+    ("Qiqi", "qiqi"),
+    ("Kamisato Ayato", "ayato"),
+    ("Yun Jin", "yunjin"),
+    ("Odette", "odette"),
 ]
 
 
@@ -86,7 +87,7 @@ def main() -> int:
     by_route = bg.fetch_yatta()
 
     jobs = []
-    for route, cid, title in NEW_ROSTER:
+    for route, cid in NEW_ROSTER:
         if cid in existing:
             print("already present", cid)
             continue
@@ -95,12 +96,12 @@ def main() -> int:
             print("missing metadata", route)
             continue
         element, color = bg.ELEMENT.get(meta.get("element", "None"), bg.ELEMENT["None"])
-        jobs.append((route, cid, title, meta, element, color))
+        jobs.append((route, cid, meta, element, color))
 
     downloads = {}
 
     def fetch(job):
-        route, cid, title, meta, element, color = job
+        route, cid, meta, element, color = job
         got = {}
         for kind in ("wish", "splash"):
             url = f"https://cdn.jsdelivr.net/gh/ScobbleQ/HoYo-Assets@main/genshin/{kind}/{meta['_cid']}.png"
@@ -130,7 +131,7 @@ def main() -> int:
             downloads[cid] = got
 
     added = []
-    for route, cid, title, meta, element, color in jobs:
+    for route, cid, meta, element, color in jobs:
         data = downloads.get(cid, {})
         if not data.get("wish") and not data.get("splash"):
             print("no art, skipped", cid)
@@ -181,7 +182,7 @@ def main() -> int:
         entry = {
             "id": cid,
             "name": meta.get("name") or route,
-            "title": title,
+            "title": nickname(meta.get("name"), route),
             "element": element,
             "color": color,
             "looks": looks,

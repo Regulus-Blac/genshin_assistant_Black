@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import io
 import json
-import math
 import random
 import sys
 import time
@@ -32,6 +31,7 @@ from PIL import Image, ImageDraw, ImageFilter
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from black.aliases import nickname  # noqa: E402
 from black.paths import ASSETS, IMAGES  # noqa: E402
 
 OUT = IMAGES / "gallery"
@@ -56,46 +56,46 @@ ELEMENT = {
 # A curated roster: popular characters across every region, with both the tall
 # wish illustration and the wide splash illustration where available.
 ROSTER = [
-    ("Furina", "furina", "水之国度的大明星"),
-    ("Neuvillette", "neuvillette", "谕告的潮音"),
-    ("Arlecchino", "arlecchino", "壁炉之家的父亲"),
-    ("Navia", "navia", "刺玫会会长"),
-    ("Clorinde", "clorinde", "枫丹的决斗代理人"),
-    ("Wriothesley", "wriothesley", "梅洛彼得堡公爵"),
-    ("Sigewinne", "sigewinne", "梅洛彼得堡护士长"),
-    ("Chiori", "chiori", "千织屋店主"),
-    ("Xianyun", "xianyun", "尘外身闲"),
-    ("Hu Tao", "hutao", "往生堂第七十七代堂主"),
-    ("Zhongli", "zhongli", "往生堂客卿"),
-    ("Xiao", "xiao", "护法夜叉"),
-    ("Ganyu", "ganyu", "月海亭秘书"),
-    ("Shenhe", "shenhe", "孤辰茕怀"),
-    ("Yelan", "yelan", "兰生幽谷"),
-    ("Keqing", "keqing", "玉衡星"),
-    ("Nahida", "nahida", "小吉祥草王"),
-    ("Nilou", "nilou", "祖拜尔剧场的舞者"),
-    ("Wanderer", "wanderer", "久世浮倾"),
-    ("Cyno", "cyno", "大风纪官"),
-    ("Tighnari", "tighnari", "巡林官"),
-    ("Dehya", "dehya", "炽鬃之狮"),
-    ("Raiden Shogun", "raiden", "一心净土"),
-    ("Yae Miko", "yae", "鸣神大社宫司"),
-    ("Kaedehara Kazuha", "kazuha", "红叶逐荒波"),
-    ("Kamisato Ayaka", "ayaka", "白鹭霜华"),
-    ("Yoimiya", "yoimiya", "夏祭的女王"),
-    ("Sangonomiya Kokomi", "kokomi", "现人神巫女"),
-    ("Venti", "venti", "风色诗人"),
-    ("Klee", "klee", "火花骑士"),
-    ("Mona", "mona", "星天水镜"),
-    ("Eula", "eula", "浪沫的旋舞"),
-    ("Tartaglia", "tartaglia", "愚人众执行官「公子」"),
-    ("Albedo", "albedo", "白垩之子"),
+    ("Furina", "furina"),
+    ("Neuvillette", "neuvillette"),
+    ("Arlecchino", "arlecchino"),
+    ("Navia", "navia"),
+    ("Clorinde", "clorinde"),
+    ("Wriothesley", "wriothesley"),
+    ("Sigewinne", "sigewinne"),
+    ("Chiori", "chiori"),
+    ("Xianyun", "xianyun"),
+    ("Hu Tao", "hutao"),
+    ("Zhongli", "zhongli"),
+    ("Xiao", "xiao"),
+    ("Ganyu", "ganyu"),
+    ("Shenhe", "shenhe"),
+    ("Yelan", "yelan"),
+    ("Keqing", "keqing"),
+    ("Nahida", "nahida"),
+    ("Nilou", "nilou"),
+    ("Wanderer", "wanderer"),
+    ("Cyno", "cyno"),
+    ("Tighnari", "tighnari"),
+    ("Dehya", "dehya"),
+    ("Raiden Shogun", "raiden"),
+    ("Yae Miko", "yae"),
+    ("Kaedehara Kazuha", "kazuha"),
+    ("Kamisato Ayaka", "ayaka"),
+    ("Yoimiya", "yoimiya"),
+    ("Sangonomiya Kokomi", "kokomi"),
+    ("Venti", "venti"),
+    ("Klee", "klee"),
+    ("Mona", "mona"),
+    ("Eula", "eula"),
+    ("Tartaglia", "tartaglia"),
+    ("Albedo", "albedo"),
 ]
 
 VODY = {
     "id": "vodyanitsa",
     "name": "沃雅妮莎",
-    "title": "潮声中的歌者",
+    "title": nickname("沃雅妮莎"),
     "element": "hydro",
     "color": "#7fd3d1",
     "looks": [
@@ -346,19 +346,19 @@ def build() -> int:
         make_thumb(im, 0.03).save(IMAGES / look["thumb"], quality=88, optimize=True)
 
     jobs = []
-    for route, cid, title in ROSTER:
+    for route, cid in ROSTER:
         y = by_route.get(route)
         if not y:
             print("skip missing metadata", route)
             continue
         for kind in ("wish", "splash"):
             url = f"https://cdn.jsdelivr.net/gh/ScobbleQ/HoYo-Assets@main/genshin/{kind}/{y['_cid']}.png"
-            jobs.append((route, cid, title, y, kind, url))
+            jobs.append((route, cid, y, kind, url))
     # ensure Skirk gets Enka fallback
     downloaded: dict[tuple[str, str], bytes] = {}
 
     def dl(job):
-        route, cid, title, y, kind, url = job
+        route, cid, y, kind, url = job
         name = f"{cid}_{kind}.png"
         try:
             return (cid, kind, download(url, name), None)
@@ -381,13 +381,13 @@ def build() -> int:
         try:
             y = by_route["Skirk"]
             icon = y["icon"].replace("UI_AvatarIcon_", "")
-            data = download(f"https://enka.network/ui/UI_Gacha_AvatarImg_{icon}.png", f"skirk_enka.png")
+            data = download(f"https://enka.network/ui/UI_Gacha_AvatarImg_{icon}.png", "skirk_enka.png")
             downloaded[("skirk", "wish")] = data
             print("ok skirk enka", len(data) // 1024, "KB")
         except Exception as e:
             print("skirk fallback failed", e)
 
-    for route, cid, title in ROSTER:
+    for route, cid in ROSTER:
         y = by_route.get(route)
         if not y:
             continue
@@ -457,7 +457,7 @@ def build() -> int:
             {
                 "id": cid,
                 "name": y.get("name") or route,
-                "title": title,
+                "title": nickname(y.get("name"), route),
                 "element": element,
                 "color": color,
                 "looks": looks,
