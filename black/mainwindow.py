@@ -59,7 +59,7 @@ from .pages.music import MusicPage
 from .pages.settings import SettingsDialog
 from .pages.study import StudyPage
 from .paimon_popup import PaimonWhisperPopup
-from .paths import IMAGES
+from . import styles
 from .sounds import Sounds
 from .stage import CharacterStage
 from .store import Store
@@ -188,8 +188,8 @@ class MainWindow(QMainWindow):
             flags |= Qt.WindowStaysOnTopHint
         self.setWindowFlags(flags)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setWindowTitle("Black · 提瓦特驻留终端")
-        self.setWindowIcon(QIcon(str(IMAGES / "app_icon.png")))
+        self._apply_brand()
+        self._chat_drafts = {}
         self.setMinimumSize(560, 260)
 
         self.timer = TimerEngine(self.store, self)
@@ -244,6 +244,7 @@ class MainWindow(QMainWindow):
         self.root_lay = root_lay
 
         self.titlebar = TitleBar()
+        self.titlebar.style_btn.clicked.connect(self._choose_style)
         root_lay.addWidget(self.titlebar)
 
         _meta, _look = self._stored_character_look()
@@ -624,7 +625,7 @@ class MainWindow(QMainWindow):
         self._set_stage_quote(
             {
                 "speaker": meta["name"],
-                "text": f"我是{meta['name']}，接下来这段旅程，我们一起走吧。",
+                "text": f"我是{meta['name']}，{styles.current['joined']}",
             }
         )
 
@@ -635,7 +636,7 @@ class MainWindow(QMainWindow):
             self._set_stage_quote(
                 {
                     "speaker": self._character_meta["name"],
-                    "text": "今天起替你看钟、记手札。点一下修习卡片上的目标，给今天安排一段刚刚好的旅程吧。",
+                    "text": styles.current["welcome"],
                 }
             )
         if self.store.settings.get("auto_play_bgm") and not self.music_engine.current_playable():
@@ -675,7 +676,7 @@ class MainWindow(QMainWindow):
             text = f"专注中 · {len(running)} 项并行" if running else "待机中"
         self.titlebar.set_status(text, bool(running))
         names = "」「".join(sub["name"] for sub in running)
-        user = str(self.store.settings.get("user_name", "旅行者"))
+        user = str(self.store.settings.get("user_name", styles.current["user"]))
         key = (now.date(), now.hour, names, user)
         if key != self._last_greeting_key:
             self._last_greeting_key = key
@@ -686,7 +687,7 @@ class MainWindow(QMainWindow):
             )
             self.stage.set_date(
                 f"{now.month}月{now.day}日 · 周{WEEKDAYS[now.weekday()]}",
-                f"尘歌壶 · {self._character_meta.get('name', '沃雅妮莎')}",
+                f"{styles.current['location']} · {self._character_meta['name']}",
             )
 
     def _update_exam_label(self, now: datetime | None = None) -> None:
@@ -778,7 +779,7 @@ class MainWindow(QMainWindow):
         self._update_clock()
         self.stage.set_date(
             f"{datetime.now().month}月{datetime.now().day}日 · 周{WEEKDAYS[datetime.now().weekday()]}",
-            f"尘歌壶 · {self._character_meta.get('name', '沃雅妮莎')} · 新的一天",
+            f"{styles.current['location']} · {self._character_meta['name']} · 新的一天",
         )
         self._update_exam_label()
         self.study_page.rebuild()
@@ -786,7 +787,7 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ quotes
     def _speaker_meta(self, speaker: str) -> dict:
-        return content.SPEAKERS.get(speaker, content.SPEAKERS["Black"])
+        return content.SPEAKERS.get(speaker, {})
 
     def _set_stage_quote(self, quote: dict) -> None:
         if quote.get("speaker") == self._character_meta["name"]:
@@ -827,7 +828,7 @@ class MainWindow(QMainWindow):
         if self.store.settings.get("whisper_avatar") == "@stage":
             from .characters import companion
             return companion(self._character_meta["name"])
-        return choose_whisper_avatar(str(self.store.settings.get("whisper_avatar", "派蒙")))
+        return choose_whisper_avatar(str(self.store.settings.get("whisper_avatar", "@stage")))
 
     def _schedule_whisper(self, first: bool = False) -> None:
         try:
@@ -858,7 +859,7 @@ class MainWindow(QMainWindow):
         self._whisper_popup.pop(
             quote,
             str(persona["path"]),
-            str(persona.get("role", "提瓦特的朋友")),
+            str(persona.get("role", "同行伙伴")),
             str(persona.get("color", theme.GOLD)),
             duration_ms=18000,
             voice_available=self._voice_available(persona["speaker"]),
@@ -878,7 +879,7 @@ class MainWindow(QMainWindow):
         self._whisper_popup.pop(
             quote,
             str(persona["path"]),
-            str(persona.get("role", "提瓦特的朋友")),
+            str(persona.get("role", "同行伙伴")),
             str(persona.get("color", theme.GOLD)),
             duration_ms=18000,
             voice_available=self._voice_available(persona["speaker"]),
@@ -1004,6 +1005,50 @@ class MainWindow(QMainWindow):
         if data.get("auto_play_bgm") and not self.music_engine.is_playing():
             self.music_page.start_default()
 
+    def _apply_brand(self):
+        self.setWindowTitle("Black · " + styles.current["title"])
+        self.setWindowIcon(QIcon(styles.current["icon"]))
+        app = QApplication.instance()
+        app.setApplicationDisplayName(self.windowTitle())
+        app.setWindowIcon(self.windowIcon())
+        if getattr(self, "tray", None):
+            self.tray.setToolTip(self.windowTitle())
+            self.tray.setIcon(self.windowIcon())
+
+    def _choose_style(self):
+        options = [key for key in styles.packs if key != styles.current["key"]]
+        if len(options) == 1:
+            self._switch_style(options[0])
+            return
+        menu = QMenu(self)
+        for key, pack in styles.packs.items():
+            action = menu.addAction(QIcon(pack["icon"]), pack["name"])
+            action.setData(key)
+            action.setEnabled(pack is not styles.current)
+        btn = self.titlebar.style_btn
+        selection = menu.exec_(btn.mapToGlobal(btn.rect().bottomLeft()))
+        if selection:
+            self._switch_style(selection.data())
+        menu.deleteLater()
+
+    def _switch_style(self, key):
+        if key not in styles.packs or styles.current["key"] == key:
+            return
+        if self.chat_page._busy:
+            NoticeDialog.show_message(self, "切换风格", "请等这条回复完成后再切换，以免消息进入其他对话。")
+            return
+        self._chat_drafts[styles.current["key"]] = self.chat_page.input.toPlainText()
+        self.store.switch_style(key)
+        self.voice_player.stop()
+        self.voices = VoiceBank()
+        self._recent_quotes.clear()
+        self._portrait_memory.clear()
+        self._apply_brand()
+        theme.set_mode(theme.MODE)
+        theme.apply_theme(QApplication.instance())
+        self._rebuild_for_theme()
+        self.chat_page.input.setPlainText(self._chat_drafts.get(key, ""))
+
     def _toggle_appearance(self) -> None:
         self._set_appearance("light" if not theme.is_light() else "dark")
 
@@ -1035,6 +1080,8 @@ class MainWindow(QMainWindow):
         up the new palette.
         """
         page = self.stack.currentIndex() if hasattr(self, "stack") else 0
+        journal_tab = self.journal_page.tabs.currentIndex()
+        journal_date = self.journal_page.calendar.date()
         music_tab = self.music_page.tabs.currentIndex()
         playlist = self.music_page._current_playlist_id
         source = self.music_page._queue_source
@@ -1080,6 +1127,8 @@ class MainWindow(QMainWindow):
         self._refresh_global()
         self._set_initial_quote()
         self._goto_page(page)
+        self.journal_page.calendar.setDate(journal_date)
+        self.journal_page.tabs.setCurrentIndex(journal_tab)
         if self.overlay.isVisible():
             self.overlay.setGeometry(self.rect())
             self.overlay.raise_()
@@ -1162,8 +1211,8 @@ class MainWindow(QMainWindow):
         self.tray_menu: QMenu | None = None
         if not QSystemTrayIcon.isSystemTrayAvailable():
             return
-        self.tray = QSystemTrayIcon(QIcon(str(IMAGES / "app_icon.png")), self)
-        self.tray.setToolTip("Black · 提瓦特驻留终端")
+        self.tray = QSystemTrayIcon(self.windowIcon(), self)
+        self.tray.setToolTip(self.windowTitle())
         menu = QMenu()
         show_action = QAction("显示 Black", menu)
         show_action.triggered.connect(self._show_from_tray)
@@ -1329,9 +1378,9 @@ class MainWindow(QMainWindow):
             if self.store.actives():
                 running = len(self.store.actives())
                 text = (
-                    "我还在替你计时。双击托盘里的小黑猫，就能把我叫回来。"
+                    "我还在替你计时。双击托盘里的应用图标，就能把我叫回来。"
                     if running == 1
-                    else f"我还在替你计时（{running} 项同时进行）。双击托盘里的小黑猫，就能把我叫回来。"
+                    else f"我还在替你计时（{running} 项同时进行）。双击托盘里的应用图标，就能把我叫回来。"
                 )
                 self.tray.showMessage(
                     "Black",
@@ -1342,7 +1391,7 @@ class MainWindow(QMainWindow):
             else:
                 self.tray.showMessage(
                     "Black",
-                    "我先躲在托盘里。双击小黑猫，随时回来。",
+                    "我先躲在托盘里。双击应用图标，随时回来。",
                     QSystemTrayIcon.Information,
                     2600,
                 )

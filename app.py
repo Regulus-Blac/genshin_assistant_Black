@@ -80,7 +80,7 @@ def run() -> int:
 
     app = QApplication(sys.argv)
     app.setApplicationName("Black")
-    app.setApplicationDisplayName("Black · 提瓦特驻留终端")
+    app.setApplicationDisplayName("Black · 桌面学习助手")
     app.setOrganizationName("Black")
     app.setQuitOnLastWindowClosed(False)
     app.setWindowIcon(QIcon(str(IMAGES / "app_icon.png")))

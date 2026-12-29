@@ -17,7 +17,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from .. import ai, theme
+from .. import ai, styles, theme
 from ..dialogs import ConfirmDialog, GenshinDialog, InputDialog
 from ..characters import all_characters, get_character, companion
 from ..widgets import Avatar
@@ -158,7 +158,7 @@ class ChatPage(QWidget):
         title.setStyleSheet(
             f"font-family: '{theme.SERIF}'; font-size: 26px; font-weight: 600; color: {theme.TEXT}; letter-spacing: 2px;"
         )
-        sub = QLabel("每段旅程，都可以有自己的同行者。")
+        sub = QLabel(styles.current["chat"])
         sub.setStyleSheet(f"font-size: 10px; color: {theme.MUTED};")
         title_box.addWidget(title)
         title_box.addWidget(sub)
@@ -296,10 +296,13 @@ class ChatPage(QWidget):
     def _new(self):
         dialog = GenshinDialog(self, "邀请同行者", "选好后，这段对话会一直由这位角色陪伴。", width=410)
         choices = QComboBox()
-        choices.addItems([m["name"] for m in all_characters()] + ["Black"])
+        from ..personas import PROFILES
+        names = [m["name"] for m in all_characters()]
+        if "Black" in PROFILES and "Black" not in names:
+            names.append("Black")
+        choices.addItems(names)
         choices.setCurrentText(get_character(self.store.settings["character"])["name"])
         dialog.body.addWidget(choices)
-        from ..personas import PROFILES
         card = dialog.add_note("")
         card.setTextFormat(Qt.PlainText)
 
@@ -308,7 +311,8 @@ class ChatPage(QWidget):
             if not profile:
                 card.setText("自定义同行者 · 尚无内置角色档案")
                 return
-            basic = f"生日 {profile.birthday}  ·  {profile.element}元素" if profile.birthday else ""
+            basic = "  ·  ".join(x for x in (f"生日 {profile.birthday}" if profile.birthday else "",
+                                               f"{profile.element}元素" if profile.element else "") if x)
             card.setText("\n".join(x for x in (profile.identity, basic, profile.voice) if x))
 
         choices.currentTextChanged.connect(preview)

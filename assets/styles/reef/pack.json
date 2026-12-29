@@ -1,0 +1,120 @@
+{
+  "name": "大肥鱼",
+  "title": "珊瑚礁自习室",
+  "caption": "REEF CLUB",
+  "location": "泡泡湾",
+  "user": "潜水员",
+  "badge": "色标",
+  "milestones": "靠岸倒计时",
+  "whisper": "BUBBLE MAIL",
+  "icon": "fish.svg",
+  "brand_day": "fish.svg",
+  "brand_night": "fish.svg",
+  "default": "puffer",
+  "gallery": "gallery.json",
+  "elements": {
+    "dendro": {
+      "label": "海草",
+      "color": "#96cc8e",
+      "dark": "#3f6547"
+    },
+    "hydro": {
+      "label": "浪花",
+      "color": "#72cfe4",
+      "dark": "#315e72"
+    },
+    "electro": {
+      "label": "水母",
+      "color": "#bda0e8",
+      "dark": "#53416f"
+    },
+    "anemo": {
+      "label": "海风",
+      "color": "#82d6c6",
+      "dark": "#38665e"
+    },
+    "geo": {
+      "label": "沙滩",
+      "color": "#e0bd78",
+      "dark": "#6d5732"
+    },
+    "pyro": {
+      "label": "珊瑚",
+      "color": "#ec9b7b",
+      "dark": "#733f32"
+    },
+    "cryo": {
+      "label": "冰川",
+      "color": "#a9dfe8",
+      "dark": "#456b73"
+    },
+    "default": {
+      "label": "珍珠",
+      "color": "#d9bc7d",
+      "dark": "#65512f"
+    }
+  },
+  "dark": {
+    "INK": "#03171e",
+    "BG": "#06252e",
+    "BG2": "#0a3038",
+    "PANEL": "#0c3542",
+    "PANEL2": "#114553",
+    "PANEL3": "#175463",
+    "GOLD": "#72e2d1",
+    "GOLD_BRIGHT": "#b1fff1",
+    "GOLD_SOFT": "#65bfb8",
+    "GOLD_DARK": "#357f82",
+    "TEXT": "#edfffc",
+    "TEXT_SOFT": "#c0e6e7",
+    "MUTED": "#93bec5",
+    "FAINT": "#729ba4",
+    "TEAL": "#75e1b5",
+    "HYDRO": "#7dcaf2",
+    "GREEN": "#a1dfa1",
+    "PURPLE": "#c8bcff",
+    "ROSE": "#ffb599",
+    "RED": "#ff9181",
+    "WHITE": "#f4fffe"
+  },
+  "light": {
+    "INK": "#eefbfa",
+    "BG": "#dbf5f2",
+    "BG2": "#c9e8e8",
+    "PANEL": "#f6ffff",
+    "PANEL2": "#e4f7f8",
+    "PANEL3": "#ceeeee",
+    "GOLD": "#087472",
+    "GOLD_BRIGHT": "#086563",
+    "GOLD_SOFT": "#126860",
+    "GOLD_DARK": "#8ec4c5",
+    "TEXT": "#112f38",
+    "TEXT_SOFT": "#184351",
+    "MUTED": "#305765",
+    "FAINT": "#4a6e79",
+    "TEAL": "#157a6e",
+    "HYDRO": "#206f96",
+    "GREEN": "#468140",
+    "PURPLE": "#7658a8",
+    "ROSE": "#a84b31",
+    "RED": "#b24c4c",
+    "WHITE": "#f6ffff"
+  },
+  "order": [
+    "大肥鱼"
+  ],
+  "greetings": [
+    "珊瑚都睡了。放下书，咱们也钻进被窝吧。",
+    "早！今天的第一串泡泡，想装下什么计划？",
+    "到了投喂时间。你的午饭可别忘了。",
+    "海水暖洋洋的。我绕礁石游一圈，等你翻页。",
+    "夜潜灯亮了。你的书桌，正好在光里。",
+    "最后一个泡泡送给今天。明天见。"
+  ],
+  "pet": "碰个鳍",
+  "pet_icon": "sparkle",
+  "study": "一小段专注，一个上浮的泡泡。",
+  "chat": "靠近一点，听听泡泡湾的消息。",
+  "welcome": "咕噜，欢迎潜入泡泡湾！点一下修习卡片上的目标，定好今天要游多远。",
+  "joined": "来和我一起潜到书页深处吧！"
+}

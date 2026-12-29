@@ -37,8 +37,8 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from . import theme
-from .paths import IMAGES, avatar_path
+from . import styles, theme
+from .paths import avatar_path
 
 
 # ---------------------------------------------------------------------------
@@ -754,7 +754,7 @@ class TitleBar(QWidget):
         lay.setSpacing(10)
 
         mark = Avatar(
-            IMAGES / ("brand_day.png" if theme.is_light() else "brand_night.png"),
+            styles.current["brand_day" if theme.is_light() else "brand_night"],
             42,
             ring=theme.GOLD,
         )
@@ -769,7 +769,7 @@ class TitleBar(QWidget):
         title.setStyleSheet(
             f"font-family: '{theme.DISPLAY}'; font-size: 22px; font-weight: 600; color: {theme.GOLD}; letter-spacing: 5px;"
         )
-        sub = QLabel("提瓦特驻留终端 · TEYVAT DESK")
+        sub = QLabel(f"{styles.current['title']} · {styles.current['caption']}")
         sub.setObjectName("BrandSub")
         sub.setStyleSheet(f"font-family: '{theme.SERIF}'; font-size: 9px; color: {theme.MUTED}; letter-spacing: 1px;")
         self.brand_title = title
@@ -783,6 +783,21 @@ class TitleBar(QWidget):
         self.status.setVisible(False)
         lay.addWidget(self.status)
         lay.addStretch(1)
+
+        self.style_btn = QToolButton()
+        self.style_btn.setText("风格 · " + styles.current["name"][:8])
+        self.style_btn.setCursor(Qt.PointingHandCursor)
+        self.style_btn.setStyleSheet(
+            f"QToolButton {{ color: {theme.GOLD}; padding: 5px 10px; border-radius: 8px; "
+            f"border: 1px solid {theme.GOLD_DARK}; font-size: 11px; }}"
+            f"QToolButton:hover {{ background: {theme.PANEL2}; }}"
+        )
+        others = [p["name"] for p in styles.packs.values() if p is not styles.current]
+        hint = "切换到" + others[0] if len(others) == 1 else "选择风格包"
+        if styles.invalid:
+            hint += "\n以下资源包未载入，请检查文件或目录名称\n" + "、".join(styles.invalid)
+        self.style_btn.setToolTip(hint)
+        lay.addWidget(self.style_btn)
 
         self.pin_btn = IconButton("pin", "窗口置顶", size=16, button_size=32, color=theme.MUTED)
         self.pin_btn.setCheckable(True)

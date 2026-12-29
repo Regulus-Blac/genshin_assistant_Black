@@ -1,0 +1,21 @@
+{
+  "characters": [
+    {
+      "id": "puffer",
+      "name": "大肥鱼",
+      "title": "泡泡湾的河豚",
+      "element": "pyro",
+      "color": "#ffb477",
+      "default_look": "reef",
+      "looks": [
+        {
+          "id": "reef",
+          "label": "珊瑚海",
+          "orientation": "portrait",
+          "art": "reef.svg",
+          "thumb": "fish.svg"
+        }
+      ]
+    }
+  ]
+}

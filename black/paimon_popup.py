@@ -36,29 +36,19 @@ from PyQt5.QtWidgets import (
 )
 
 from . import theme as _theme
-from .paths import AVATARS
+from . import styles
 from .widgets import IconButton, WrappedText
 
 
-class _PaimonPalette:
-    """Paimon's note stays a dark little night-sky even in daylight mode."""
-
-    GOLD = "#d9bc7d"
-    GOLD_BRIGHT = "#f3ddaa"
-    GOLD_SOFT = "#e3c993"
-    TEXT_SOFT = "#dde6f3"
-    MUTED = "#b6c6db"
-    TEAL = "#9adbd8"
-
+class _PopupPalette:
+    """Keep the popup readable on a dark surface in both modes."""
     def __getattr__(self, name):
+        if name in styles.current["dark"]:
+            return styles.current["dark"][name]
         return getattr(_theme, name)
 
 
-theme = _PaimonPalette()
-
-PAIMON_ICON = AVATARS / "paimon_official.png"
-CREAM = "#f7edda"
-BUBBLE = "#263954"
+theme = _PopupPalette()
 
 
 class PaimonPortrait(QWidget):
@@ -69,7 +59,7 @@ class PaimonPortrait(QWidget):
         self.setFixedSize(88, 98)
         self._phase = 0.0
         self._pix = QPixmap()
-        self.set_source(PAIMON_ICON)
+        self.set_source(styles.current["icon"])
         self._timer = QTimer(self)
         self._timer.setInterval(70)
         self._timer.timeout.connect(self._tick)
@@ -77,7 +67,7 @@ class PaimonPortrait(QWidget):
     def set_source(self, source: str | Path) -> None:
         pix = QPixmap(str(source))
         if pix.isNull():
-            pix = QPixmap(str(PAIMON_ICON))
+            pix = QPixmap(str(styles.current["icon"]))
         if pix.isNull():
             self._pix = QPixmap()
             self.update()
@@ -109,18 +99,18 @@ class PaimonPortrait(QWidget):
         radius = 39
         # halo
         halo = QRadialGradient(center, radius * 1.6)
-        halo.setColorAt(0.0, QColor(111, 211, 205, 110))
-        halo.setColorAt(0.55, QColor(217, 188, 125, 35))
-        halo.setColorAt(1.0, QColor(217, 188, 125, 0))
+        halo.setColorAt(0.0, theme.qcolor(theme.TEAL, 110))
+        halo.setColorAt(0.55, theme.qcolor(theme.GOLD, 35))
+        halo.setColorAt(1.0, theme.qcolor(theme.GOLD, 0))
         p.setPen(Qt.NoPen)
         p.setBrush(halo)
         p.drawEllipse(center, radius * 1.55, radius * 1.55)
 
         # medallion disc
         disc = QRadialGradient(center - QPointF(10, 12), radius * 1.3)
-        disc.setColorAt(0.0, QColor("#486f7b"))
-        disc.setColorAt(0.60, QColor("#203a4d"))
-        disc.setColorAt(1.0, QColor("#101e2d"))
+        disc.setColorAt(0.0, QColor(theme.GOLD_DARK))
+        disc.setColorAt(0.60, QColor(theme.PANEL3))
+        disc.setColorAt(1.0, QColor(theme.PANEL))
         p.setBrush(disc)
         p.setPen(QPen(QColor(theme.GOLD_BRIGHT), 2.0))
         p.drawEllipse(center, radius, radius)
@@ -169,7 +159,7 @@ class BubbleTail(QWidget):
         path.lineTo(13, 24)
         path.closeSubpath()
         p.setPen(QPen(QColor(160, 193, 229, 75), 1.0))
-        p.setBrush(QColor(BUBBLE))
+        p.setBrush(QColor(theme.PANEL3))
         p.drawPath(path)
 
 
@@ -184,21 +174,21 @@ class PaimonCard(QFrame):
         path.addRoundedRect(rect, 16, 16)
         p.setClipPath(path)
         grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
-        grad.setColorAt(0.0, QColor("#1b324d"))
-        grad.setColorAt(0.48, QColor("#15243b"))
-        grad.setColorAt(1.0, QColor("#10192e"))
+        grad.setColorAt(0.0, QColor(theme.PANEL3))
+        grad.setColorAt(0.48, QColor(theme.PANEL2))
+        grad.setColorAt(1.0, QColor(theme.BG2))
         p.fillRect(rect, grad)
         # Teal and indigo aurora
         glow = QRadialGradient(QPointF(rect.width() * 0.15, rect.height() * 0.05), 260)
-        glow.setColorAt(0.0, QColor(99, 208, 204, 30))
-        glow.setColorAt(0.5, QColor(99, 208, 204, 16))
-        glow.setColorAt(1.0, QColor(99, 208, 204, 0))
+        glow.setColorAt(0.0, theme.qcolor(theme.TEAL, 30))
+        glow.setColorAt(0.5, theme.qcolor(theme.TEAL, 16))
+        glow.setColorAt(1.0, theme.qcolor(theme.TEAL, 0))
         p.setPen(Qt.NoPen)
         p.setBrush(glow)
         p.drawEllipse(QPointF(rect.width() * 0.15, rect.height() * 0.05), 280, 220)
         warm = QRadialGradient(QPointF(rect.width() * 0.92, rect.height() * 0.15), 230)
-        warm.setColorAt(0.0, QColor(160, 168, 243, 32))
-        warm.setColorAt(1.0, QColor(160, 168, 243, 0))
+        warm.setColorAt(0.0, theme.qcolor(theme.PURPLE, 32))
+        warm.setColorAt(1.0, theme.qcolor(theme.PURPLE, 0))
         p.setBrush(warm)
         p.drawEllipse(QPointF(rect.width() * 0.92, rect.height() * 0.15), 230, 230)
 
@@ -210,19 +200,19 @@ class PaimonCard(QFrame):
                 continue
             twinkle = 0.25 + 0.2 * math.sin(i * 1.8)
             r = 1.0 + (i % 3) * 0.7
-            color = QColor(246, 232, 195, int(25 + 105 * twinkle))
+            color = theme.qcolor(theme.GOLD_BRIGHT, int(25 + 105 * twinkle))
             p.setBrush(color)
             p.setPen(Qt.NoPen)
             p.drawEllipse(QPointF(x, y), r, r)
             if i % 5 == 0:
-                p.setPen(QPen(QColor(246, 232, 195, int(15 + 45 * twinkle)), 0.7))
+                p.setPen(QPen(theme.qcolor(theme.GOLD_BRIGHT, int(15 + 45 * twinkle)), 0.7))
                 p.drawLine(QPointF(x - r * 2.8, y), QPointF(x + r * 2.8, y))
                 p.drawLine(QPointF(x, y - r * 2.8), QPointF(x, y + r * 2.8))
 
         # border and tiny star-corner accents
         p.setClipping(False)
         p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(QColor(217, 188, 125, 150), 1.3))
+        p.setPen(QPen(theme.qcolor(theme.GOLD, 150), 1.3))
         p.drawRoundedRect(rect, 16, 16)
         p.setPen(QPen(QColor(220, 216, 197, 45), 0.8))
         p.drawRoundedRect(rect.adjusted(3.5, 3.5, -3.5, -3.5), 13, 13)
@@ -241,7 +231,7 @@ class PaimonWhisperPopup(QWidget):
         self.setProperty("darkIsland", True)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
-        self.setWindowTitle("派蒙的悄悄话")
+        self.setWindowTitle("同行者的悄悄话")
         self.setFixedWidth(470)
         self._auto_timer = QTimer(self)
         self._auto_timer.setSingleShot(True)
@@ -272,16 +262,16 @@ class PaimonWhisperPopup(QWidget):
         # header
         head = QHBoxLayout()
         head.setSpacing(8)
-        self.title = QLabel("派蒙的悄悄话")
+        self.title = QLabel("同行者的悄悄话")
         self.title.setStyleSheet(
-            f"font-family: '{theme.SERIF}'; font-size: 17px; font-weight: 600; color: {CREAM};"
+            f"font-family: '{theme.SERIF}'; font-size: 17px; font-weight: 600; color: {theme.TEXT};"
         )
         head.addWidget(self.title)
-        self.subtitle = QLabel("· 提瓦特最好的向导")
+        self.subtitle = QLabel("· 同行伙伴")
         self.subtitle.setStyleSheet(f"font-size: 10px; color: {theme.TEAL};")
         head.addWidget(self.subtitle, 0, Qt.AlignBottom)
         head.addStretch(1)
-        self.tag = QLabel("PAIMON'S NOTE")
+        self.tag = QLabel(styles.current["whisper"])
         self.tag.setStyleSheet(
             f"font-family: '{theme.DISPLAY}'; font-size: 8px; color: {theme.GOLD_SOFT}; letter-spacing: 1px; "
             "background: rgba(217,188,125,16); border: 1px solid rgba(217,188,125,45); border-radius: 7px; padding: 2px 6px;"
@@ -303,7 +293,7 @@ class PaimonWhisperPopup(QWidget):
         self.bubble = QFrame()
         self.bubble.setObjectName("PaimonBubble")
         self.bubble.setStyleSheet(
-            f"QFrame#PaimonBubble {{ background: {BUBBLE}; border: 1px solid rgba(160,193,229,75); "
+            f"QFrame#PaimonBubble {{ background: {theme.PANEL3}; border: 1px solid rgba(160,193,229,75); "
             "border-radius: 13px; }"
         )
         bl = QVBoxLayout(self.bubble)
@@ -367,7 +357,7 @@ class PaimonWhisperPopup(QWidget):
         root.addLayout(foot)
 
     def update_quote(self, quote: dict, avatar: str = "", role: str = "", accent: str = theme.GOLD) -> None:
-        speaker = str(quote.get("speaker", "派蒙"))
+        speaker = str(quote.get("speaker", "Black"))
         text = str(quote.get("text", ""))
         self.quote.setText(text)
         quote_width = max(150, self.width() - 36 - 34 - 88 - 2 - 14 - 28)
@@ -381,12 +371,10 @@ class PaimonWhisperPopup(QWidget):
         if len(role_text) > 18:
             role_text = role_text[:17] + "…"
         self.subtitle.setMaximumWidth(190)
-        self.subtitle.setText(f"· {role_text}" if role_text else "· 提瓦特的朋友")
-        self.tag.setText("PAIMON'S NOTE" if speaker == "派蒙" else "TEYVAT WHISPER")
-        if speaker == "派蒙":
-            self.attribution.setText("—— 派蒙")
-        else:
-            self.attribution.setText(f"—— 来自 {speaker} 的一句话")
+        self.subtitle.setText(f"· {role_text}" if role_text else "· 同行伙伴")
+        self.tag.setText(styles.current["whisper"])
+        self.setWindowTitle(f"{speaker}的悄悄话")
+        self.attribution.setText(f"—— 来自 {speaker} 的一句话")
         self.setMinimumHeight(0)
         self.setMaximumHeight(16777215)
         if not self.isVisible():

@@ -13,7 +13,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from . import render_mode
+from . import render_mode, styles
 from .stage import CharacterStage, ElidedLabel, Equalizer, theme
 from .widgets import Avatar, WrappedText
 
@@ -56,7 +56,7 @@ class LandscapeStage(CharacterStage):
         self.date_label.setStyleSheet(
             f"font-family: '{theme.SERIF}'; font-size: 18px; font-weight: 600; color: {theme.WHITE};"
         )
-        self.location = QLabel("尘歌壶 · 晴")
+        self.location = QLabel("今日")
         self.location.setObjectName("StageLocation")
         self.location.setStyleSheet(f"font-size: 9px; color: {theme.GOLD_SOFT}; letter-spacing: 1px;")
         date_col.addWidget(self.date_label)
@@ -96,7 +96,7 @@ class LandscapeStage(CharacterStage):
             f"color: {theme.WHITE}; letter-spacing: 2px;"
         )
         left.addWidget(self.art_name_label)
-        art_caption = QLabel("TEYVAT DESK · LANDSCAPE")
+        art_caption = QLabel(styles.current["caption"] + " · LANDSCAPE")
         art_caption.setStyleSheet(
             f"font-family: '{theme.DISPLAY}'; font-size: 8px; color: {theme.GOLD_SOFT}; "
             "letter-spacing: 2px;"
@@ -137,7 +137,7 @@ class LandscapeStage(CharacterStage):
         self.stats_label.setObjectName("StageStats")
         self.stats_label.setStyleSheet(f"font-size: 10px; color: {theme.GOLD}; letter-spacing: 1px;")
         side.addWidget(self.stats_label)
-        self.greeting_label = QLabel("晚上好，旅行者。")
+        self.greeting_label = QLabel("你好。")
         self.greeting_label.setObjectName("StageGreeting")
         self.greeting_label.setStyleSheet(
             f"font-family: '{theme.SERIF}'; font-size: 21px; font-weight: 600; color: {theme.WHITE};"
@@ -197,7 +197,7 @@ class LandscapeStage(CharacterStage):
         logo_row.setSpacing(7)
         self.chat_btn = self._logo_button("chat", "说说话", "和 Black 说说话")
         self.chat_btn.clicked.connect(self.chat_requested)
-        self.pet_btn = self._logo_button("cat", "摸摸头", "摸摸头")
+        self.pet_btn = self._logo_button(styles.current["pet_icon"], styles.current["pet"], styles.current["pet"])
         self.pet_btn.clicked.connect(self._on_pet)
         self.char_btn = self._logo_button("palette", "角色", "切换看板角色")
         self.char_btn.clicked.connect(self.character_requested)

@@ -23,7 +23,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from .. import ai, theme
+from .. import ai, styles, theme
 from ..dialogs import GenshinDialog
 from ..paths import MUSIC
 from ..voices import VOICE_DIR, VoiceBank
@@ -99,7 +99,7 @@ class SettingsDialog(GenshinDialog):
         appearance_row.addStretch(1)
         ap.addWidget(self._label("主题"), 0, 0)
         ap.addLayout(appearance_row, 0, 1)
-        theme_note = QLabel("夜晚模式是默认配色；白天模式使用暖色纸面与深金文字，左侧角色舞台和派蒙悄悄话会保留夜空感。切换立即生效，计时不会中断。")
+        theme_note = QLabel("点击主窗口顶部的风格按钮即可切换资源包。新资源包放入 data/styles/ 后，重启应用即可识别。日夜模式和风格可分别设置。")
         theme_note.setWordWrap(True)
         theme_note.setStyleSheet(f"font-size: 9px; color: {theme.FAINT};")
         ap.addWidget(theme_note, 1, 0, 1, 2)
@@ -138,15 +138,15 @@ class SettingsDialog(GenshinDialog):
         # -- companion --
         lay.addWidget(self._section("陪伴与低语", "COMPANION"))
         s = self._grid()
-        self.name_edit = QLineEdit(str(self.store.settings.get("user_name", "旅行者")))
+        self.name_edit = QLineEdit(str(self.store.settings.get("user_name", styles.current["user"])))
         self.name_edit.setMaxLength(18)
         s.addWidget(self._label("你怎么称呼"), 0, 0)
         s.addWidget(self.name_edit, 0, 1)
 
         self.whisper_avatar_combo = QComboBox()
         self.whisper_avatar_combo.setIconSize(QSize(22, 22))
-        current_persona = get_whisper_avatar(str(self.store.settings.get("whisper_avatar", "派蒙")))
-        current_choice = str(self.store.settings.get("whisper_avatar", "派蒙") or "派蒙")
+        current_persona = get_whisper_avatar(str(self.store.settings.get("whisper_avatar", "@stage")))
+        current_choice = str(self.store.settings.get("whisper_avatar", "@stage") or "@stage")
         # "随机" is a mode rather than a face: every popup picks another one.
         self.whisper_avatar_combo.addItem(
             theme.icon("sparkle", theme.GOLD, 20), "随机（每次换一位）", RANDOM_CHOICE
@@ -214,7 +214,7 @@ class SettingsDialog(GenshinDialog):
         voice_row.addWidget(voice_open)
         self.voice_toggle = ToggleSwitch(bool(self.store.settings.get("voice_enabled", True)))
         s.addWidget(self._label("角色语音"), 6, 0)
-        s.addWidget(self._with_desc(self.voice_toggle, "内置了一批角色语音；把录音放进 data/voice/<角色>/ 可以覆盖它们。"), 6, 1)
+        s.addWidget(self._with_desc(self.voice_toggle, "把录音放进 data/voice/角色名/ 可以覆盖风格包里的语音。"), 6, 1)
         s.addLayout(voice_row, 7, 1)
         self.voice_loose = ToggleSwitch(bool(self.store.settings.get("voice_loose", True)))
         s.addWidget(self._label("宽松匹配"), 8, 0)
@@ -652,14 +652,14 @@ class SettingsDialog(GenshinDialog):
         sounds.click()
 
     def _save(self) -> None:
-        name = self.name_edit.text().strip() or "旅行者"
+        name = self.name_edit.text().strip() or styles.current["user"]
         checked = self.appearance_group.checkedButton()
         appearance = str(checked.property("mode")) if checked is not None else "dark"
         self.result_data = {
             "user_name": name[:18],
             "appearance": appearance,
             "sound_volume": int(self.volume_slider.value()),
-            "whisper_avatar": self.whisper_avatar_combo.currentData() or "派蒙",
+            "whisper_avatar": self.whisper_avatar_combo.currentData() or "@stage",
             "quote_interval_min": int(self.interval_spin.value()),
             "desktop_whisper": bool(self.whisper_toggle.isChecked()),
             "tts_enabled": bool(self.tts_toggle.isChecked()),

@@ -20,7 +20,6 @@ import shutil
 import subprocess
 import sys
 import tarfile
-import tempfile
 import zipfile
 from pathlib import Path
 
@@ -66,7 +65,7 @@ def write_version_file(target: Path) -> None:
   kids=[
     StringFileInfo([StringTable('040904B0', [
         StringStruct('CompanyName', 'Regulus-Blac'),
-        StringStruct('FileDescription', 'Black · 提瓦特驻留终端'),
+        StringStruct('FileDescription', 'Black · 桌面学习助手'),
         StringStruct('FileVersion', '{__version__}'),
         StringStruct('InternalName', 'Black'),
         StringStruct('OriginalFilename', 'Black.exe'),
@@ -148,7 +147,7 @@ def build(stage: Path) -> Path:
 
 def add_readme(out: Path) -> None:
     """Ship a short Chinese quick-start next to the exe."""
-    text = f"""Black · 提瓦特驻留终端 {__version__}
+    text = f"""Black · 桌面学习助手 {__version__}
 =====================================
 
 一、怎么用
@@ -162,7 +161,10 @@ def add_readme(out: Path) -> None:
 - cache/     在线音乐试听缓存
 整个文件夹拷走就等于搬家，删除即彻底清除。
 
-三、自己的语音与立绘（可选）
+三、风格、语音与立绘（可选）
+- 点击标题栏的风格按钮即可切换原神和大肥鱼。日夜模式独立设置。
+- 可复制 _internal/assets/styles/reef 到 data/styles/my_pack，换掉包内的 JSON 和插画后重启。
+- 分享时只复制风格包目录，切勿分享含凭证和聊天记录的整个 data 目录。
 - 语音：data/voice/<角色名>/*.mp3；同名会覆盖内置语音。
 - 立绘：data/art_extra/<角色 id>/ 放图片，并在 data/art_extra/manifest.json 登记
   （详细格式见 README 的「补充立绘」）。

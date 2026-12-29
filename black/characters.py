@@ -11,9 +11,11 @@ from functools import lru_cache
 from pathlib import Path
 
 from .collection import add_looks
-from .paths import ASSETS, DATA_DIR, IMAGES
+from . import styles
+from .paths import DATA_DIR, IMAGES
+from copy import deepcopy
 
-DEFAULT_CHARACTER_ID = "vodyanitsa"
+DEFAULT_CHARACTER_ID = styles.base["default"]
 DEFAULT_LOOK_ID = "window"
 
 # Extra artwork the user collected themselves (pixiv / 米游社 / own files).
@@ -35,7 +37,7 @@ def show_extras() -> bool:
 
 def extra_looks() -> dict[str, list[dict]]:
     """Read data/art_extra/manifest.json, cached by modification time."""
-    if not _show_extras:
+    if not _show_extras or styles.current is not styles.base:
         return {}
     try:
         mtime = EXTRA_MANIFEST.stat().st_mtime
@@ -83,38 +85,12 @@ def extra_looks() -> dict[str, list[dict]]:
     _extra_cache["data"] = data
     return data
 
-_FALLBACK = {
-    "version": 1,
-    "characters": [
-        {
-            "id": "vodyanitsa",
-            "name": "沃雅妮莎",
-            "title": "人鱼",
-            "element": "hydro",
-            "color": "#7fd3d1",
-            "looks": [
-                {"id": "window", "label": "窗边", "orientation": "portrait", "art": "gallery/vody_window_portrait.jpg", "thumb": "gallery/thumbs/vody_window.jpg"},
-                {"id": "qipao_half", "label": "旗袍·半身", "orientation": "portrait", "art": "gallery/vody_qipao_half_portrait.jpg", "thumb": "gallery/thumbs/vody_qipao_half.jpg"},
-                {"id": "snowpool", "label": "雪糕水池", "orientation": "landscape", "art": "gallery/vody_snowpool_wide.jpg", "thumb": "gallery/thumbs/vody_snowpool.jpg"},
-            ],
-            "default_look": "window",
-        }
-    ],
-}
-
-
 @lru_cache(maxsize=1)
 def _manifest() -> dict:
-    path = ASSETS / "gallery.json"
-    if path.exists():
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            if data.get("characters"):
-                add_looks(data["characters"])
-                return data
-        except Exception:
-            pass
-    return _FALLBACK
+    characters = deepcopy(styles.current["characters"])
+    if styles.current is styles.base:
+        add_looks(characters)
+    return {"characters": characters}
 
 
 @lru_cache(maxsize=1)
@@ -144,8 +120,9 @@ def get_character(character_id: str | None) -> dict:
     cid = str(character_id or "")
     # Older builds used a few shortened IDs.
     aliases = {"raiden_shogun": "raiden", "yae_miko": "yae", "hu_tao": "hutao"}
-    cid = aliases.get(cid, cid)
-    meta = chars.get(cid) or chars.get(DEFAULT_CHARACTER_ID) or _FALLBACK["characters"][0]
+    if styles.current is styles.base:
+        cid = aliases.get(cid, cid)
+    meta = chars.get(cid) or chars[styles.current["default"]]
     extra = extra_looks().get(str(meta.get("id")))
     if extra:
         meta = dict(meta)

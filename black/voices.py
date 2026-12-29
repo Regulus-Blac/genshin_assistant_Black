@@ -23,6 +23,7 @@ from pathlib import Path
 from PyQt5.QtCore import QObject, QUrl
 from PyQt5.QtMultimedia import QMediaContent, QMediaPlayer
 
+from . import styles
 from .paths import BUNDLED_VOICES, DATA_DIR
 
 VOICE_DIR = DATA_DIR / "voice"
@@ -35,7 +36,7 @@ class VoiceBank:
     def __init__(self, folders: list[str | Path] | None = None) -> None:
         if folders is None:
             # User files first so a personal replacement wins over the bundled one.
-            folders = [VOICE_DIR, BUNDLED_VOICES]
+            folders = [VOICE_DIR, BUNDLED_VOICES if styles.current is styles.base else styles.current["root"] / "voices"]
         self.folders = [Path(folder) for folder in folders]
 
     def _manifests(self) -> list[dict]:
@@ -94,7 +95,7 @@ class VoiceBank:
         speaker = str(speaker or "")
         if not speaker:
             return None
-        if VOICE_DIR in self.folders:
+        if styles.current is styles.base and VOICE_DIR in self.folders:
             from .collection import library
 
             for item in library().get(speaker, {}).get("items", {}).values():
@@ -108,7 +109,8 @@ class VoiceBank:
                 continue
             for folder in self.folders:
                 candidate = folder / speaker / str(name)
-                if candidate.exists():
+                if (candidate.resolve().is_relative_to(folder.resolve()) and candidate.is_file()
+                        and candidate.suffix.lower() in AUDIO_SUFFIXES):
                     return candidate
         files = self.files_for(speaker)
         if files and loose:

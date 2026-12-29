@@ -24,7 +24,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from . import render_mode
+from . import render_mode, styles
 from . import theme as _theme
 from .characters import art_path, get_look
 from .paths import IMAGES, avatar_path
@@ -32,54 +32,10 @@ from .widgets import Avatar, WrappedText
 
 
 class _StagePalette:
-    """The stage palette follows the desk theme.
-
-    Night keeps the original deep-navy island; daylight uses warm parchment,
-    dark ink and antique gold so the illustration no longer sits on a black
-    slab.
-    """
-
-    @property
-    def GOLD(self):
-        return "#987536" if _theme.is_light() else "#d9bc7d"
-
-    @property
-    def GOLD_BRIGHT(self):
-        return "#7b5a24" if _theme.is_light() else "#f3ddaa"
-
-    @property
-    def GOLD_SOFT(self):
-        return "#8a6b3e" if _theme.is_light() else "#a98e5c"
-
-    @property
-    def TEXT(self):
-        return "#2f271c" if _theme.is_light() else "#eee7da"
-
-    @property
-    def TEXT_SOFT(self):
-        return "#4c4031" if _theme.is_light() else "#d7cdbb"
-
-    @property
-    def MUTED(self):
-        return "#6b5b46" if _theme.is_light() else "#a89d8b"
-
-    @property
-    def FAINT(self):
-        return "#8b7962" if _theme.is_light() else "#858a82"
-
-    @property
-    def TEAL(self):
-        return "#2f817d" if _theme.is_light() else "#72d3ce"
-
-    @property
-    def ROSE(self):
-        return "#b05d59" if _theme.is_light() else "#e39a91"
-
-    @property
-    def WHITE(self):
-        return "#2b241a" if _theme.is_light() else "#fbf7ee"
-
+    """The stage headline uses ink on daylight surfaces."""
     def __getattr__(self, name):
+        if name == "WHITE" and _theme.is_light():
+            return _theme.TEXT
         return getattr(_theme, name)
 
 
@@ -306,7 +262,7 @@ class CharacterStage(QWidget):
         self.date_label.setStyleSheet(
             f"font-family: '{theme.SERIF}'; font-size: 18px; font-weight: 600; color: {theme.WHITE};"
         )
-        self.location = QLabel("尘歌壶 · 晴")
+        self.location = QLabel("今日")
         self.location.setObjectName("StageLocation")
         self.location.setStyleSheet(f"font-size: 9px; color: {theme.GOLD_SOFT}; letter-spacing: 1px;")
         date_col.addWidget(self.date_label)
@@ -373,7 +329,7 @@ class CharacterStage(QWidget):
         self.stats_label.setStyleSheet(f"font-size: 10px; color: {theme.GOLD}; letter-spacing: 1px;")
         lay.addWidget(self.stats_label)
         lay.addSpacing(2)
-        self.greeting_label = QLabel("晚上好，旅行者。")
+        self.greeting_label = QLabel("你好。")
         self.greeting_label.setObjectName("StageGreeting")
         self.greeting_label.setStyleSheet(
             f"font-family: '{theme.SERIF}'; font-size: 23px; font-weight: 600; color: {theme.WHITE};"
@@ -394,9 +350,9 @@ class CharacterStage(QWidget):
         self.chat_btn.setCursor(Qt.PointingHandCursor)
         self.chat_btn.setFixedHeight(27)
         self.chat_btn.clicked.connect(self.chat_requested)
-        self.pet_btn = QPushButton(" 摸摸头")
+        self.pet_btn = QPushButton(" " + styles.current["pet"])
         self.pet_btn.setObjectName("StageAction")
-        self.pet_btn.setIcon(theme.icon("cat", theme.GOLD_SOFT, 14))
+        self.pet_btn.setIcon(theme.icon(styles.current["pet_icon"], theme.GOLD_SOFT, 14))
         self.pet_btn.setCursor(Qt.PointingHandCursor)
         self.pet_btn.setFixedHeight(27)
         self.pet_btn.clicked.connect(self._on_pet)
@@ -556,7 +512,7 @@ class CharacterStage(QWidget):
             # Dragging the window edge: skip gradients, particles and halos and
             # just blit the cached artwork, keeping the frame under budget.
             p = QPainter(self)
-            p.fillRect(self.rect(), QColor("#f1e7d8" if _theme.is_light() else "#111b26"))
+            p.fillRect(self.rect(), QColor(theme.BG))
             if self._cover is None:
                 self._build_cover()
             if self._cover is not None:
@@ -570,7 +526,7 @@ class CharacterStage(QWidget):
         clip.addRoundedRect(rect, 16, 16)
         p.setClipPath(clip)
         light = _theme.is_light()
-        p.fillRect(self.rect(), QColor("#f1e7d8" if light else "#111b26"))
+        p.fillRect(self.rect(), QColor(theme.BG))
 
         if self._cover is None:
             self._build_cover()
@@ -599,39 +555,39 @@ class CharacterStage(QWidget):
         # top and bottom cinematic veils
         if light:
             top_grad = QLinearGradient(rect.topLeft(), QPointF(rect.left(), rect.top() + rect.height() * 0.28))
-            top_grad.setColorAt(0, QColor(252, 247, 237, 225))
-            top_grad.setColorAt(1, QColor(252, 247, 237, 0))
+            top_grad.setColorAt(0, theme.qcolor(theme.PANEL, 225))
+            top_grad.setColorAt(1, theme.qcolor(theme.PANEL, 0))
             p.fillRect(QRectF(rect.left(), rect.top(), rect.width(), rect.height() * 0.3), top_grad)
             bottom_grad = QLinearGradient(QPointF(rect.left(), rect.bottom() - rect.height() * 0.62), rect.bottomLeft())
-            bottom_grad.setColorAt(0, QColor(247, 240, 228, 0))
-            bottom_grad.setColorAt(0.5, QColor(247, 240, 228, 185))
-            bottom_grad.setColorAt(1, QColor(247, 240, 228, 252))
+            bottom_grad.setColorAt(0, theme.qcolor(theme.INK, 0))
+            bottom_grad.setColorAt(0.5, theme.qcolor(theme.INK, 185))
+            bottom_grad.setColorAt(1, theme.qcolor(theme.INK, 252))
             p.fillRect(QRectF(rect.left(), rect.bottom() - rect.height() * 0.64, rect.width(), rect.height() * 0.64), bottom_grad)
             side = QLinearGradient(rect.topLeft(), QPointF(rect.left() + 52, rect.top()))
-            side.setColorAt(0, QColor(252, 247, 237, 120))
-            side.setColorAt(1, QColor(252, 247, 237, 0))
+            side.setColorAt(0, theme.qcolor(theme.PANEL, 120))
+            side.setColorAt(1, theme.qcolor(theme.PANEL, 0))
             p.fillRect(QRectF(rect.left(), rect.top(), 62, rect.height()), side)
             right = QLinearGradient(QPointF(rect.right() - 52, rect.top()), QPointF(rect.right(), rect.top()))
-            right.setColorAt(0, QColor(252, 247, 237, 0))
-            right.setColorAt(1, QColor(252, 247, 237, 95))
+            right.setColorAt(0, theme.qcolor(theme.PANEL, 0))
+            right.setColorAt(1, theme.qcolor(theme.PANEL, 95))
             p.fillRect(QRectF(rect.right() - 62, rect.top(), 62, rect.height()), right)
         else:
             top_grad = QLinearGradient(rect.topLeft(), QPointF(rect.left(), rect.top() + rect.height() * 0.28))
-            top_grad.setColorAt(0, QColor(4, 8, 13, 225))
-            top_grad.setColorAt(1, QColor(4, 8, 13, 0))
+            top_grad.setColorAt(0, theme.qcolor(theme.INK, 225))
+            top_grad.setColorAt(1, theme.qcolor(theme.INK, 0))
             p.fillRect(QRectF(rect.left(), rect.top(), rect.width(), rect.height() * 0.3), top_grad)
             bottom_grad = QLinearGradient(QPointF(rect.left(), rect.bottom() - rect.height() * 0.62), rect.bottomLeft())
-            bottom_grad.setColorAt(0, QColor(5, 9, 14, 0))
-            bottom_grad.setColorAt(0.5, QColor(5, 9, 14, 178))
-            bottom_grad.setColorAt(1, QColor(5, 9, 14, 250))
+            bottom_grad.setColorAt(0, theme.qcolor(theme.INK, 0))
+            bottom_grad.setColorAt(0.5, theme.qcolor(theme.INK, 178))
+            bottom_grad.setColorAt(1, theme.qcolor(theme.INK, 250))
             p.fillRect(QRectF(rect.left(), rect.bottom() - rect.height() * 0.64, rect.width(), rect.height() * 0.64), bottom_grad)
             side = QLinearGradient(rect.topLeft(), QPointF(rect.left() + 52, rect.top()))
-            side.setColorAt(0, QColor(5, 9, 14, 110))
-            side.setColorAt(1, QColor(5, 9, 14, 0))
+            side.setColorAt(0, theme.qcolor(theme.INK, 110))
+            side.setColorAt(1, theme.qcolor(theme.INK, 0))
             p.fillRect(QRectF(rect.left(), rect.top(), 62, rect.height()), side)
             right = QLinearGradient(QPointF(rect.right() - 52, rect.top()), QPointF(rect.right(), rect.top()))
-            right.setColorAt(0, QColor(5, 9, 14, 0))
-            right.setColorAt(1, QColor(5, 9, 14, 95))
+            right.setColorAt(0, theme.qcolor(theme.INK, 0))
+            right.setColorAt(1, theme.qcolor(theme.INK, 95))
             p.fillRect(QRectF(rect.right() - 62, rect.top(), 62, rect.height()), right)
 
         self._paint_particles(p, rect)
@@ -640,7 +596,7 @@ class CharacterStage(QWidget):
         # frame, corners and ornament
         p.setClipping(False)
         p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(QColor(217, 188, 125, 120), 1.2))
+        p.setPen(QPen(theme.qcolor(theme.GOLD, 120), 1.2))
         p.drawRoundedRect(rect, 16, 16)
         p.setPen(QPen(QColor(255, 239, 205, 28), 1.0))
         p.drawRoundedRect(rect.adjusted(3.5, 3.5, -3.5, -3.5), 13, 13)
@@ -800,7 +756,7 @@ class CharacterStage(QWidget):
     def set_exam(self, text: str) -> None:
         self.exam_label.setText(text)
 
-    def set_date(self, date_text: str, location: str = "尘歌壶 · 晴") -> None:
+    def set_date(self, date_text: str, location: str = "今日") -> None:
         self.date_label.setText(date_text)
         self.location.setText(location)
 

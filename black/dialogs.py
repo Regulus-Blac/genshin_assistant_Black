@@ -28,7 +28,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from . import theme
+from . import styles, theme
 from .theme import ELEMENTS
 from .widgets import Divider, IconButton
 
@@ -272,7 +272,7 @@ class SubjectDialog(GenshinDialog):
         super().__init__(
             parent,
             "编辑修习方向" if editing else "新的修习方向",
-            "每一个方向，都会在提瓦特的书桌上拥有自己的位置。",
+            "给这个方向起个名字，设定今天想投入的时间。",
             width=430,
         )
         self.subject = subject or {}
@@ -287,11 +287,11 @@ class SubjectDialog(GenshinDialog):
         for key, info in ELEMENTS.items():
             if key == "default":
                 continue
-            self.element_combo.addItem(theme.icon("sparkle", info["color"], 14), f"{info['label']}元素 · {key}", key)
+            self.element_combo.addItem(theme.icon("sparkle", info["color"], 14), f"{info['label']} · {styles.current['badge']}", key)
         current_el = str(self.subject.get("element", "dendro"))
         idx = self.element_combo.findData(current_el)
         self.element_combo.setCurrentIndex(max(0, idx))
-        self.add_field("元素", self.element_combo, "它会决定卡片的配色与元素徽记。")
+        self.add_field(styles.current["badge"], self.element_combo, "它会决定卡片的配色与徽记。")
 
         self.goal_spin = QSpinBox()
         self.goal_spin.setRange(5, 720)
@@ -370,10 +370,10 @@ class ExamDialog(GenshinDialog):
         for key, info in ELEMENTS.items():
             if key == "default":
                 continue
-            self.element_combo.addItem(theme.icon("sparkle", info["color"], 14), f"{info['label']}元素 · {key}", key)
+            self.element_combo.addItem(theme.icon("sparkle", info["color"], 14), f"{info['label']} · {styles.current['badge']}", key)
         idx = self.element_combo.findData(str(self.exam.get("element", "hydro")))
         self.element_combo.setCurrentIndex(max(0, idx))
-        self.add_field("元素标记", self.element_combo, "只用于视觉区分，不影响倒计时。")
+        self.add_field(styles.current["badge"], self.element_combo, "只用于视觉区分，不影响倒计时。")
 
         self.note_edit = QLineEdit(str(self.exam.get("note", "")))
         self.note_edit.setPlaceholderText("例如：准考证、考场、要带的东西")
@@ -463,7 +463,7 @@ class ExamDetailDialog(GenshinDialog):
         note.setStyleSheet(f"font-size: 11px; color: {theme.TEXT_SOFT};")
         gl.addWidget(note)
         self.body.addWidget(glass)
-        self.add_note("可编辑考试信息，或从旅行路标中移除这场考试。")
+        self.add_note("可编辑考试信息，或移除这场考试。")
         delete = self.add_button("删除考试", danger=True)
         delete.clicked.connect(lambda: self.done(self.DELETE_CODE))
         self.footer.addStretch(1)

@@ -18,61 +18,14 @@ from PyQt5.QtGui import (
 from PyQt5.QtSvg import QSvgRenderer
 from PyQt5.QtWidgets import QApplication, QWidget
 
+from . import styles
 from .paths import FONTS, IMAGES
 
 # ---------------------------------------------------------------------------
 # palette
 # ---------------------------------------------------------------------------
-_DARK = {
-    "INK": "#070b11",
-    "BG": "#0a1019",
-    "BG2": "#0e1722",
-    "PANEL": "#121c28",
-    "PANEL2": "#172333",
-    "PANEL3": "#1c2a3b",
-    "GOLD": "#d9bc7d",
-    "GOLD_BRIGHT": "#f3ddaa",
-    "GOLD_SOFT": "#a98e5c",
-    "GOLD_DARK": "#6f5a36",
-    "TEXT": "#eee7da",
-    "TEXT_SOFT": "#d7cdbb",
-    "MUTED": "#a89d8b",
-    "FAINT": "#6f746f",
-    "TEAL": "#72d3ce",
-    "HYDRO": "#6fc7e8",
-    "GREEN": "#9aca84",
-    "PURPLE": "#bda0e8",
-    "ROSE": "#e39a91",
-    "RED": "#d87373",
-    "WHITE": "#fbf7ee",
-}
-
-# A warm, sunlit atelier.  Gold becomes a little deeper so it remains legible
-# on parchment; the character stage and Paimon popup intentionally stay as
-# dark "night glass" islands, which keeps the portraits dramatic in daylight.
-_LIGHT = {
-    "INK": "#f8f2e6",
-    "BG": "#f0e8d9",
-    "BG2": "#e8ddca",
-    "PANEL": "#fcf7ed",
-    "PANEL2": "#f4ecde",
-    "PANEL3": "#eadfca",
-    "GOLD": "#987536",
-    "GOLD_BRIGHT": "#b1873e",
-    "GOLD_SOFT": "#80612b",
-    "GOLD_DARK": "#c9b58d",
-    "TEXT": "#352c20",
-    "TEXT_SOFT": "#4a3d2d",
-    "MUTED": "#5b4d3a",
-    "FAINT": "#786853",
-    "TEAL": "#2f817d",
-    "HYDRO": "#2d7f9f",
-    "GREEN": "#5f8f4e",
-    "PURPLE": "#7658a8",
-    "ROSE": "#b05d59",
-    "RED": "#b24c4c",
-    "WHITE": "#fffaf0",
-}
+_DARK = styles.base["dark"]
+_LIGHT = styles.base["light"]
 
 MODE = "dark"
 INK = _DARK["INK"]
@@ -109,7 +62,11 @@ def set_mode(mode: str | None) -> str:
     global TEXT, TEXT_SOFT, MUTED, FAINT
     global TEAL, HYDRO, GREEN, PURPLE, ROSE, RED, WHITE
     MODE = normalize_mode(mode)
-    palette = _LIGHT if MODE == "light" else _DARK
+    ELEMENTS.clear()
+    ELEMENTS.update(styles.current["elements"])
+    _element_cache.clear()
+    palette = styles.current[MODE]
+    _prepare_colors()
     for key, value in palette.items():
         globals()[key] = value
     return MODE
@@ -128,16 +85,7 @@ SANS = "Noto Sans SC"
 MONO = "Cascadia Mono"
 DISPLAY = "Cinzel"
 
-ELEMENTS = {
-    "dendro": {"label": "草", "color": "#96cc8e", "dark": "#3f6547"},
-    "hydro": {"label": "水", "color": "#72cfe4", "dark": "#315e72"},
-    "electro": {"label": "雷", "color": "#bda0e8", "dark": "#53416f"},
-    "anemo": {"label": "风", "color": "#82d6c6", "dark": "#38665e"},
-    "geo": {"label": "岩", "color": "#e0bd78", "dark": "#6d5732"},
-    "pyro": {"label": "火", "color": "#ec9b7b", "dark": "#733f32"},
-    "cryo": {"label": "冰", "color": "#a9dfe8", "dark": "#456b73"},
-    "default": {"label": "星", "color": "#d9bc7d", "dark": "#65512f"},
-}
+ELEMENTS = dict(styles.base["elements"])
 
 
 def element_color(name: str) -> str:
@@ -320,10 +268,8 @@ def element_pixmap(element: str, size: int = 128, variant: str = "white") -> QPi
     key = (element, variant, int(size))
     if key in _element_cache:
         return _element_cache[key]
-    path = IMAGES / "elements" / f"{element}_{variant}.svg"
-    if not path.exists():
-        path = IMAGES / "elements" / f"{element}.svg"
-    if not path.exists():
+    path = styles.emblem(element, variant)
+    if not path:
         return None
     renderer = QSvgRenderer(str(path))
     if not renderer.isValid():
@@ -656,7 +602,7 @@ def stylesheet() -> str:
         out = out.replace(key, value)
     if MODE == "light":
         out = lighten_qss(out) + _light_overrides()
-    return out
+    return _recolor(out)
 
 
 def _light_overrides() -> str:
@@ -819,6 +765,38 @@ def lighten_qss(text: str) -> str:
     return _RGBA_RE.sub(rgba_sub, _HEX_RE.sub(hex_sub, text))
 
 
+_pack_colors = {}
+
+
+def _prepare_colors():
+    # Map legacy inline styles to the same named slots as the painters.
+    _pack_colors.clear()
+    if styles.current is styles.base:
+        return
+    for mode in ("dark", "light"):
+        palette = styles.current[mode]
+        for key, original in styles.base[mode].items():
+            _pack_colors[original] = palette[key]
+        for original, key in styles.base["surfaces"][mode].items():
+            _pack_colors[original] = palette[key]
+
+
+def _recolor(sheet):
+    if not _pack_colors or not sheet:
+        return sheet
+
+    def replace_rgba(match):
+        r, g, b, a = map(int, match.groups())
+        hex_color = _pack_colors.get(f"#{r:02x}{g:02x}{b:02x}")
+        if not hex_color:
+            return match.group()
+        c = QColor(hex_color)
+        return f"rgba({c.red()},{c.green()},{c.blue()},{a})"
+
+    sheet = _HEX_RE.sub(lambda m: _pack_colors.get(m.group().lower(), m.group()), sheet)
+    return _RGBA_RE.sub(replace_rgba, sheet)
+
+
 _DARK_BUILD_DEPTH = 0
 
 
@@ -854,7 +832,7 @@ def install_qss_hook() -> None:
     def set_style_sheet(self, sheet):
         if MODE == "light" and sheet and not _is_dark_island(self):
             sheet = lighten_qss(str(sheet))
-        original(self, sheet)
+        original(self, _recolor(sheet))
 
     QWidget.setStyleSheet = set_style_sheet
     QWidget._black_light_qss_hook = True

@@ -29,8 +29,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from . import theme
-from .aliases import ALIASES
+from . import styles, theme
 from .characters import all_characters, art_path, default_look, get_character, get_look
 from .dialogs import GenshinDialog
 
@@ -191,7 +190,7 @@ class CharacterPickerDialog(GenshinDialog):
         super().__init__(
             parent,
             "看板角色",
-            "选一位陪你坐在书桌边的提瓦特来客，再挑一幅喜欢的立绘。",
+            "选一位陪你坐在书桌边的伙伴，再挑一幅喜欢的立绘。",
             width=720,
         )
         self.store = store
@@ -232,7 +231,8 @@ class CharacterPickerDialog(GenshinDialog):
         hay = " ".join(
             str(meta.get(key, "")) for key in ("name", "title", "id", "element")
         ).lower()
-        return self._query in hay or any(self._query in alias.lower() for alias in ALIASES.get(meta["name"], ()))
+        aliases = styles.current["dialogues"].get("aliases", {}).get(meta["name"], ())
+        return self._query in hay or any(self._query in alias.lower() for alias in aliases)
 
     def _rebuild_grid(self) -> None:
         grid = self._grid
@@ -269,7 +269,7 @@ class CharacterPickerDialog(GenshinDialog):
     def _reorder(self, cid: str, action: str) -> None:
         if action == "reset":
             self._order = [c["id"] for c in all_characters()]
-            message = "已恢复默认排序（沃雅妮莎在最前）。"
+            message = "已恢复默认排序。"
         else:
             if cid not in self._order:
                 return
@@ -414,7 +414,10 @@ class CharacterPickerDialog(GenshinDialog):
         note.setStyleSheet(f"font-size: 9px; color: {theme.FAINT};")
         self.body.addWidget(note)
 
-        self.add_button("角色资源").clicked.connect(self._resources)
+        if styles.current is styles.base:
+            self.add_button("角色资源").clicked.connect(self._resources)
+        else:
+            note.setText("本页展示当前风格包中的伙伴和立绘。可在资源包中添加角色、立绘与台词。")
         self.footer.addStretch(1)
         cancel = self.add_button("取消")
         cancel.clicked.connect(self.reject)

@@ -1,0 +1,178 @@
+{
+  "name": "原神",
+  "title": "提瓦特驻留终端",
+  "caption": "TEYVAT DESK",
+  "location": "尘歌壶",
+  "user": "旅行者",
+  "badge": "元素",
+  "milestones": "旅行的路标",
+  "whisper": "TEYVAT WHISPER",
+  "icon": "images/app_icon.png",
+  "brand_day": "images/brand_day.png",
+  "brand_night": "images/brand_night.png",
+  "default": "vodyanitsa",
+  "gallery": "gallery.json",
+  "emblems": "images/elements",
+  "elements": {
+    "dendro": {
+      "label": "草",
+      "color": "#96cc8e",
+      "dark": "#3f6547"
+    },
+    "hydro": {
+      "label": "水",
+      "color": "#72cfe4",
+      "dark": "#315e72"
+    },
+    "electro": {
+      "label": "雷",
+      "color": "#bda0e8",
+      "dark": "#53416f"
+    },
+    "anemo": {
+      "label": "风",
+      "color": "#82d6c6",
+      "dark": "#38665e"
+    },
+    "geo": {
+      "label": "岩",
+      "color": "#e0bd78",
+      "dark": "#6d5732"
+    },
+    "pyro": {
+      "label": "火",
+      "color": "#ec9b7b",
+      "dark": "#733f32"
+    },
+    "cryo": {
+      "label": "冰",
+      "color": "#a9dfe8",
+      "dark": "#456b73"
+    },
+    "default": {
+      "label": "星",
+      "color": "#d9bc7d",
+      "dark": "#65512f"
+    }
+  },
+  "dark": {
+    "INK": "#070b11",
+    "BG": "#0a1019",
+    "BG2": "#0e1722",
+    "PANEL": "#121c28",
+    "PANEL2": "#172333",
+    "PANEL3": "#1c2a3b",
+    "GOLD": "#d9bc7d",
+    "GOLD_BRIGHT": "#f3ddaa",
+    "GOLD_SOFT": "#a98e5c",
+    "GOLD_DARK": "#6f5a36",
+    "TEXT": "#eee7da",
+    "TEXT_SOFT": "#d7cdbb",
+    "MUTED": "#a89d8b",
+    "FAINT": "#6f746f",
+    "TEAL": "#72d3ce",
+    "HYDRO": "#6fc7e8",
+    "GREEN": "#9aca84",
+    "PURPLE": "#bda0e8",
+    "ROSE": "#e39a91",
+    "RED": "#d87373",
+    "WHITE": "#fbf7ee"
+  },
+  "light": {
+    "INK": "#f8f2e6",
+    "BG": "#f0e8d9",
+    "BG2": "#e8ddca",
+    "PANEL": "#fcf7ed",
+    "PANEL2": "#f4ecde",
+    "PANEL3": "#eadfca",
+    "GOLD": "#987536",
+    "GOLD_BRIGHT": "#b1873e",
+    "GOLD_SOFT": "#80612b",
+    "GOLD_DARK": "#c9b58d",
+    "TEXT": "#352c20",
+    "TEXT_SOFT": "#4a3d2d",
+    "MUTED": "#5b4d3a",
+    "FAINT": "#786853",
+    "TEAL": "#2f817d",
+    "HYDRO": "#2d7f9f",
+    "GREEN": "#5f8f4e",
+    "PURPLE": "#7658a8",
+    "ROSE": "#b05d59",
+    "RED": "#b24c4c",
+    "WHITE": "#fffaf0"
+  },
+  "order": [
+    "派蒙",
+    "Black",
+    "小王子",
+    "彩特琳德",
+    "芙宁娜",
+    "胡桃",
+    "纳西妲",
+    "雷电将军",
+    "八重神子",
+    "珊瑚宫心海",
+    "宵宫",
+    "刻晴",
+    "温迪",
+    "钟离",
+    "可莉",
+    "芭芭拉",
+    "香菱",
+    "凝光",
+    "诺艾尔",
+    "荧",
+    "空",
+    "菲谢尔",
+    "桑多涅",
+    "沃雅妮莎"
+  ],
+  "greetings": [
+    "提瓦特的星星还亮着。写完这一点，就去睡吧。",
+    "晨风翻开了手札。今天的第一枚路标，想立在哪里？",
+    "派蒙提醒你，午饭也算今天的委托。吃饱了再出发吧！",
+    "午后的猫尾酒馆有点吵。来尘歌壶，安静读上两页吧。",
+    "璃月港亮灯了。留一盏给你，今晚想读到哪一页？",
+    "该收尾了。把今天留在手札里，明天再继续。"
+  ],
+  "surfaces": {
+    "dark": {
+      "#0d1622": "BG2",
+      "#0b131d": "BG",
+      "#0a1018": "INK",
+      "#141f2d": "PANEL",
+      "#080e16": "BG",
+      "#080e15": "BG",
+      "#efdfb4": "GOLD_BRIGHT",
+      "#bfa063": "GOLD_SOFT",
+      "#f4e2b6": "GOLD_BRIGHT",
+      "#fff0c9": "WHITE",
+      "#dcc18b": "GOLD",
+      "#bda061": "GOLD_SOFT",
+      "#907741": "GOLD_DARK",
+      "#201b12": "INK",
+      "#e1cda0": "GOLD_BRIGHT",
+      "#f6e5bb": "GOLD_BRIGHT",
+      "#d8bb7a": "GOLD",
+      "#b59658": "GOLD_SOFT",
+      "#f8e8c2": "GOLD_BRIGHT",
+      "#fff4d6": "WHITE",
+      "#b4955b": "GOLD_SOFT",
+      "#1c1810": "INK",
+      "#f9eac4": "GOLD_BRIGHT"
+    },
+    "light": {
+      "#fcf7ec": "PANEL",
+      "#f4ead9": "BG",
+      "#eadcc5": "BG2",
+      "#fbf5e9": "PANEL",
+      "#fbf6ed": "PANEL"
+    }
+  },
+  "pet": "摸摸头",
+  "pet_icon": "cat",
+  "study": "今日的每一分钟，都会成为旅途的一部分。",
+  "chat": "每段旅程，都可以有自己的同行者。",
+  "welcome": "今天起替你看钟、记手札。点一下修习卡片上的目标，给今天安排一段刚刚好的旅程吧。",
+  "joined": "接下来这段旅程，我们一起走吧。"
+}

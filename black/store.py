@@ -10,6 +10,8 @@ from datetime import datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
+from . import styles
+
 from .levels import (
     format_duration,
     format_short_duration,
@@ -30,7 +32,7 @@ MAX_CHAT = 120
 USER_NOTES_MARKER = "<!-- BLACK:USER-NOTES -->"
 
 DEFAULT_SETTINGS: dict[str, Any] = {
-    "user_name": "旅行者",
+    "user_name": styles.base["user"],
     "assistant_name": "Black",
     "quote_interval_min": 20,
     "desktop_whisper": True,
@@ -50,7 +52,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "last_local_track": "",
     "whisper_avatar": "@stage",
     "companion_migrated": True,
-    "character": "vodyanitsa",
+    "character": styles.base["default"],
     "character_order": [],
     "show_extra_art": True,
     "look": "",
@@ -192,13 +194,12 @@ class Store:
         self.journal_dir = Path(journal_dir) if journal_dir else JOURNAL_DIR
         self.journal_dir.mkdir(parents=True, exist_ok=True)
         self.config_path.parent.mkdir(parents=True, exist_ok=True)
-        self.chat_path = self.config_path.parent / "chat.json"
         self.data: dict = {}
         self.recovered_note: str = ""
         self._last_saved: datetime | None = None
         self._load(now=now)
         self._backup_once()
-        self._load_chat()
+        self._load_style(self.settings.get("style_pack", styles.DEFAULT))
         self.data["launches"] = int(self.data.get("launches", 0)) + 1
         self.save()
 
@@ -259,7 +260,7 @@ class Store:
             settings["api_base"] = "https://api.deepseek.com"
             settings["api_model"] = "deepseek-flash"
         if not settings.get("character"):
-            settings["character"] = "vodyanitsa"
+            settings["character"] = styles.base["default"]
         if str(settings.get("appearance", "dark")).lower() not in ("dark", "light", "day"):
             settings["appearance"] = "dark"
         if "exams" not in data or not isinstance(data.get("exams"), list):
@@ -1065,7 +1066,7 @@ class Store:
         running = self.active_subjects()
         names = [sub["name"] for sub in running]
         return {
-            "name": self.settings.get("user_name", "旅行者"),
+            "name": self.settings.get("user_name", styles.current["user"]),
             "local_time": now.astimezone().strftime("%Y-%m-%d %H:%M:%S UTC%z") + " 周" + "一二三四五六日"[now.weekday()],
             "exams": exams,
             "today_seconds": overall["today_seconds"],
@@ -1230,6 +1231,38 @@ class Store:
         return self.daily_markdown(date_key)
 
     # ------------------------------------------------------------------ chat
+    def _load_style(self, key):
+        if not isinstance(self.settings.get("style_preferences"), dict):
+            self.settings["style_preferences"] = {}
+        prefs = self.settings["style_preferences"]
+        if not isinstance(key, str) or key not in styles.packs:
+            key = styles.DEFAULT
+            self.settings.update(prefs.get(key, {}))
+        target = styles.packs[key]
+        if key != styles.DEFAULT and self.settings["user_name"] == styles.base["user"]:
+            self.settings["user_name"] = target["user"]
+        self.settings["style_pack"] = key
+        styles.activate(key)
+        filename = "chat.json" if key == styles.DEFAULT else f"chat-{key}.json"
+        self.chat_path = self.config_path.parent / filename
+        self._load_chat()
+
+    def switch_style(self, key):
+        old = self.settings["style_pack"]
+        if old == key or key not in styles.packs:
+            return
+        self._save_chat()
+        prefs = self.settings["style_preferences"]
+        fields = ("character", "look", "art", "character_order", "whisper_avatar")
+        prefs[old] = {k: self.settings[k] for k in fields}
+        target = styles.packs[key]
+        if self.settings["user_name"] == styles.current["user"]:
+            self.settings["user_name"] = target["user"]
+        self.settings.update(prefs.get(key, dict(character=target["default"], look="", art="",
+                                                 character_order=[], whisper_avatar="@stage")))
+        self._load_style(key)
+        self.save()
+
     def _load_chat(self) -> None:
         self.sessions = []
         self.session_index = 0

@@ -6,16 +6,16 @@ import requests
 from PyQt5.QtCore import QThread, pyqtSignal
 
 from . import content as content_mod
-from . import deepseek_web
+from . import deepseek_web, styles
 
 WEB_MODE = "web"
 API_MODE = "api"
 OFFLINE_MODE = "offline"
 
 PROJECT_GUIDE = (
-    "【项目说明】你正运行在桌面学习助手 Black（提瓦特驻留终端）的「交谈」页里。"
+    "【项目说明】你正运行在桌面学习助手 Black的「交谈」页里。"
     "软件有四个页面：修习（多个学习方向可同时计时，可给每个方向设每日目标）、"
-    "手札（每日 Markdown 记录）、乐音（本地曲库、歌单、导入音乐与在线试听）、交谈（就是这里）。"
+    "手札（修习概览、每日计划和独立日记）、乐音（本地曲库、歌单、导入音乐与在线试听）、交谈（就是这里）。"
     "此外还有考试倒计时、看板角色与立绘、悄悄话、等级与连续修习。"
     "在「设置 → AI 对话」里可以把对话方式切换为网页版（免费）、API（自带 Key），或者不配置而使用离线陪伴。"
     "回答软件用法时以这些为准，不确定的地方直接说不确定，不要编造界面或按钮。"
@@ -52,7 +52,7 @@ def build_system_prompt(context: dict, user_text: str = "", *, search=False) -> 
     progress = "；".join(context.get("progress", []))
     parts = [
         f"你是 {speaker}。{profile}",
-        "以第一人称和熟悉的旅行者聊天。角色感体现在用词、节奏和对朋友的态度，不要演舞台动作或复述人设。"
+        "以第一人称和熟悉的朋友聊天。角色感体现在用词、节奏和对朋友的态度，不要演舞台动作或复述人设。"
         "个人事实以档案为准，先前回答若有误直接纠正。逐一回应本轮所有问题，不要照抄旧回答。"
         "课程问题讲清难点，给一个贴近话题的例子。闲聊不用主动催学习、安排时长、总结或加诗意尾句。",
         f"【用户本地时间】{context.get('local_time', '未知')}。",
@@ -102,14 +102,14 @@ def build_web_prompt(context: dict, history: list[dict], user_text: str, *, sear
         lines.append("")
         lines.append("【最近的对话】")
         for m in recent:
-            who = "旅行者" if m.get("role") == "user" else context.get("speaker", "Black")
+            who = styles.current["user"] if m.get("role") == "user" else context.get("speaker", "Black")
             text = " ".join(str(m.get("content", "")).split())
             if len(text) > 300:
                 text = text[:300] + "…"
             lines.append(f"{who}：{text}")
     lines.append("")
     lines.append("【现在】请回复下面这条消息。直接输出当前角色的回复正文，不要输出思考过程、标题或 Markdown 表格：")
-    lines.append(f"旅行者：{user_text.strip()}")
+    lines.append(f"{styles.current['user']}：{user_text.strip()}")
     return "\n".join(lines)
 
 

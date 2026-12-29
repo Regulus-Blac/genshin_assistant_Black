@@ -20,7 +20,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from .. import theme
+from .. import styles, theme
 from ..dialogs import GenshinDialog, ConfirmDialog, ExamDetailDialog, ExamDialog, SubjectDialog
 from ..levels import format_duration, format_short_duration
 from ..stage import ElidedLabel
@@ -147,7 +147,7 @@ class ExamCard(QFrame):
     def paintEvent(self, event) -> None:  # noqa: N802
         if getattr(self, "_fast_paint", False):
             p = QPainter(self)
-            p.fillRect(self.rect(), QColor(255, 251, 243) if theme.is_light() else QColor(21, 33, 47))
+            p.fillRect(self.rect(), QColor(theme.PANEL))
             p.end()
             return
         p = QPainter(self)
@@ -158,8 +158,8 @@ class ExamCard(QFrame):
         color = QColor(self.exam.get("color", theme.GOLD))
         grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
         if theme.is_light():
-            c1 = QColor(255, 251, 243, 248) if not self._hover else QColor(255, 247, 235, 252)
-            c2 = QColor(248, 239, 225, 246)
+            c1 = theme.qcolor(theme.PANEL, 248) if not self._hover else theme.qcolor(theme.PANEL2, 252)
+            c2 = theme.qcolor(theme.INK, 246)
             grad.setColorAt(0, c1)
             grad.setColorAt(0.65, c2)
             grad.setColorAt(1, QColor(color.red(), color.green(), color.blue(), 28))
@@ -167,9 +167,9 @@ class ExamCard(QFrame):
             p.setPen(QPen(QColor(color.red(), color.green(), color.blue(), 115 if self._hover else 62), 1.0))
             p.drawPath(path)
         else:
-            c1 = QColor(24, 37, 53, 230) if not self._hover else QColor(30, 46, 65, 240)
+            c1 = theme.qcolor(theme.PANEL, 230) if not self._hover else theme.qcolor(theme.PANEL2, 240)
             grad.setColorAt(0, c1)
-            grad.setColorAt(0.65, QColor(14, 23, 34, 230))
+            grad.setColorAt(0.65, theme.qcolor(theme.BG2, 230))
             grad.setColorAt(1, QColor(color.red(), color.green(), color.blue(), 22))
             p.setBrush(grad)
             p.setPen(QPen(QColor(color.red(), color.green(), color.blue(), 100 if self._hover else 44), 1.0))
@@ -215,8 +215,8 @@ class AddSubjectCard(QFrame):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
         rect = QRectF(2, 2, self.width() - 4, self.height() - 4)
-        p.setBrush(QColor(217, 188, 125, 6 if not self._hover else 14))
-        pen = QPen(QColor(217, 188, 125, 50 if not self._hover else 100), 1.2, Qt.DashLine)
+        p.setBrush(theme.qcolor(theme.GOLD, 6 if not self._hover else 14))
+        pen = QPen(theme.qcolor(theme.GOLD, 50 if not self._hover else 100), 1.2, Qt.DashLine)
         pen.setDashPattern([4, 5])
         p.setPen(pen)
         p.drawRoundedRect(rect, 14, 14)
@@ -404,7 +404,7 @@ class SubjectCard(QFrame):
     def paintEvent(self, event) -> None:  # noqa: N802
         if getattr(self, "_fast_paint", False):
             p = QPainter(self)
-            p.fillRect(self.rect(), QColor(255, 251, 243) if theme.is_light() else QColor(21, 33, 47))
+            p.fillRect(self.rect(), QColor(theme.PANEL))
             p.end()
             return
         p = QPainter(self)
@@ -416,11 +416,11 @@ class SubjectCard(QFrame):
         grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
         if theme.is_light():
             if self._active:
-                base1 = theme.mix("#fffaf1", color, 0.14)
-                base2 = theme.mix("#f8f0e1", color, 0.06)
+                base1 = theme.mix(theme.PANEL, color, 0.14)
+                base2 = theme.mix(theme.INK, color, 0.06)
             else:
-                base1 = QColor(255, 251, 243, 248) if not self._hover else QColor(255, 246, 234, 252)
-                base2 = QColor(248, 239, 225, 246)
+                base1 = theme.qcolor(theme.PANEL, 248) if not self._hover else theme.qcolor(theme.PANEL2, 252)
+                base2 = theme.qcolor(theme.INK, 246)
             grad.setColorAt(0, base1)
             grad.setColorAt(0.7, base2)
             grad.setColorAt(1, QColor(color.red(), color.green(), color.blue(), 30))
@@ -428,14 +428,14 @@ class SubjectCard(QFrame):
             if self._active:
                 border = QColor(color.red(), color.green(), color.blue(), 180)
             else:
-                border = QColor(217, 188, 125, 120 if self._hover else 62)
+                border = theme.qcolor(theme.GOLD, 120 if self._hover else 62)
             p.setPen(QPen(border, 1.2 if self._active else 1.0))
             p.drawPath(path)
         else:
-            base1 = QColor(26, 40, 56, 235) if self._hover else QColor(21, 33, 47, 235)
-            base2 = QColor(13, 21, 31, 235)
+            base1 = theme.qcolor(theme.PANEL2, 235) if self._hover else theme.qcolor(theme.PANEL, 235)
+            base2 = theme.qcolor(theme.BG2, 235)
             if self._active:
-                base1 = QColor(color.red() // 4 + 18, color.green() // 4 + 27, color.blue() // 4 + 35, 245)
+                base1 = theme.mix(theme.PANEL, color, 0.26)
             grad.setColorAt(0, base1)
             grad.setColorAt(0.7, base2)
             grad.setColorAt(1, QColor(color.red(), color.green(), color.blue(), 22 if self._active else 12))
@@ -443,7 +443,7 @@ class SubjectCard(QFrame):
             if self._active:
                 border = QColor(color.red(), color.green(), color.blue(), 170)
             else:
-                border = QColor(217, 188, 125, 80 if self._hover else 35)
+                border = theme.qcolor(theme.GOLD, 80 if self._hover else 35)
             p.setPen(QPen(border, 1.2 if self._active else 1.0))
             p.drawPath(path)
 
@@ -493,7 +493,7 @@ class StudyPage(QWidget):
         title.setStyleSheet(
             f"font-family: '{theme.SERIF}'; font-size: 26px; font-weight: 600; color: {theme.TEXT}; letter-spacing: 2px;"
         )
-        subtitle = QLabel("今日的每一分钟，都会成为旅途的一部分。")
+        subtitle = QLabel(styles.current["study"])
         subtitle.setStyleSheet(f"font-size: 10px; color: {theme.MUTED};")
         title_box.addWidget(title)
         title_box.addWidget(subtitle)
@@ -510,13 +510,14 @@ class StudyPage(QWidget):
         root.addSpacing(12)
 
         exam_head = QHBoxLayout()
-        exam_title = QLabel("旅行的路标")
+        exam_title = QLabel(styles.current["milestones"])
         exam_title.setStyleSheet(
             f"font-family: '{theme.SERIF}'; font-size: 13px; font-weight: 600; color: {theme.TEXT_SOFT}; letter-spacing: 1px;"
         )
         exam_sub = QLabel("EXAM COUNTDOWN")
         exam_sub.setStyleSheet(f"font-family: '{theme.DISPLAY}'; font-size: 8px; color: {theme.FAINT}; letter-spacing: 1px;")
         exam_head.addWidget(exam_title)
+        exam_head.addSpacing(8)
         exam_head.addWidget(exam_sub)
         exam_head.addStretch(1)
         self.exam_add_btn = QPushButton("+ 新增考试")
@@ -902,7 +903,7 @@ class StudyPage(QWidget):
             self._delete_exam(exam_info)
 
     def _delete_exam(self, exam: dict) -> None:
-        if ConfirmDialog.ask(self.window(), "删除考试", f"从旅行路标移除「{exam['name']}」？", "删除", danger=True):
+        if ConfirmDialog.ask(self.window(), "删除考试", f"移除考试「{exam['name']}」？", "删除", danger=True):
             self.store.delete_exam(exam["id"])
             self.rebuild()
             self.data_changed.emit()

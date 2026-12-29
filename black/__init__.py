@@ -1,4 +1,4 @@
-"""Black - a Genshin-flavoured local study companion."""
+"""Black - a customizable local study companion."""
 
-__version__ = "1.9.6"
+__version__ = "2.0"
 __app_name__ = "Black"

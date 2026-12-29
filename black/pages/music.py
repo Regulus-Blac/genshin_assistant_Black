@@ -1003,7 +1003,7 @@ class MusicPage(QWidget):
         search_row = QHBoxLayout()
         search_row.setSpacing(6)
         self.search_edit = QLineEdit()
-        self.search_edit.setPlaceholderText("搜索原神 OST、钢琴、久石让、周杰伦……")
+        self.search_edit.setPlaceholderText("搜索歌名、歌手或专辑……")
         self.search_edit.returnPressed.connect(self.search_online)
         search_row.addWidget(self.search_edit, 1)
         self.search_btn = QPushButton("寻音")
@@ -1894,7 +1894,7 @@ class MusicPage(QWidget):
             return
         self.search_btn.setEnabled(False)
         self.search_btn.setText("寻音中…")
-        self.search_status.setText("正在连接提瓦特之外的音源，请稍等…")
+        self.search_status.setText("正在连接在线音源，请稍等…")
         self._online_tracks.clear()
         self.online_list.clear()
         thread = SearchThread(query, self)
