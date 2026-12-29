@@ -10,7 +10,6 @@ from datetime import datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import content
 from .levels import (
     format_duration,
     format_short_duration,
@@ -1107,148 +1106,127 @@ class Store:
     def journal_path(self, date_key: str) -> Path:
         return self.journal_dir / f"{date_key}.md"
 
-    def daily_markdown(self, date_key: str, quote: dict | None = None, *, now: datetime | None = None) -> str:
-        now = now or datetime.now()
-        d = _parse_date(date_key) or now.date()
-        key = d.isoformat()
-        quote = quote or content.daily_quote(key)
-        weekday = WEEKDAYS[d.weekday()]
-        subjects = self.subjects(now)
-        live = self._live_map(now)
-        daily_sessions = self._sessions_by_subject(key)
+    def set_manual_minutes(self, sid, key, minutes):
+        sub = self.subject(sid)
+        day = _parse_date(key)
+        if not sub or not day or day > date_cls.today() or not 0 <= minutes <= 1440:
+            raise ValueError("请选择今天或过去的日期，并填写有效分钟数")
+        if day.isoformat() != key:
+            raise ValueError("日期格式无效")
+        manual = sub.setdefault("manual", {})
+        recorded = sub["days"].get(key, 0) - manual.get(key, 0) * 60
+        if minutes and recorded + minutes * 60 + self._live_map(datetime.now()).get(sid, {}).get(key, 0) > 86400:
+            raise ValueError("当天总时长不能超过 24 小时")
+        manual[key] = minutes
+        sub["days"][key] = max(0, recorded) + minutes * 60
+        self.save()
+        self.write_daily_note(key)
 
-        total = 0
-        rows = []
-        details = []
-        study_names = []
-        goals_done = 0
-        for sub, info in zip(self.data["subjects"], subjects):
-            running = live.get(info["id"], {})
-            day_seconds = int(sub.get("days", {}).get(key, 0)) + running.get(key, 0)
-            total += day_seconds
-            goal_seconds = self.goal_for(sub, key) * 60
-            pct = min(100, round(day_seconds / goal_seconds * 100)) if goal_seconds else 0
-            total_seconds = info["total_seconds"]
-            if day_seconds >= goal_seconds:
-                goals_done += 1
-            streak = self._streak_ending(self._study_days(sub, running), d)
-            level = info["level"]
-            rows.append(
-                f"| {info['name']} | {format_duration(day_seconds)} | {format_short_duration(total_seconds)} | {streak} 天 | {level.level} | {pct}% |"
-            )
-            sessions = daily_sessions[info["id"]]
-            if day_seconds > 0:
-                study_names.append(info["name"])
-            lines = [
-                f"### {info['name']} · Lv.{level.level} {level.title}",
-                "",
-                f"- 今日：**{format_duration(day_seconds)}**（目标 {goal_seconds // 60} 分钟 · {pct}%）",
-                f"- 累计：{format_duration(total_seconds)}",
-                f"- 连续修习：{streak} 天",
-            ]
-            if sessions:
-                def _session_time(value: str) -> str:
-                    parsed = _dt(value)
-                    return parsed.strftime("%H:%M") if parsed else "--:--"
-                times = "、".join(f"{_session_time(s['start'])}–{_session_time(s['end'])}（{format_short_duration(s['seconds'])}）" for s in sessions)
-                lines.append(f"- 今日计时：{times}")
-            else:
-                lines.append("- 今日计时：暂无已结束的计时段")
-            details.append("\n".join(lines) + "\n")
+    def diary_path(self, key):
+        return self.journal_dir / "diary" / f"{date_cls.fromisoformat(key)}.md"
 
-        if total <= 0:
-            headline = "今天还没有在书桌前留下计时。休息也是一种准备，但如果你愿意，Black 会陪你从十分钟开始。"
-        elif total < 30 * 60:
-            headline = "轻轻的开始也算数。专注的火苗还小，别急着让它烧成森林。"
-        elif total < 2 * 3600:
-            headline = "今天的光已经落在书页上了。稳定的一小段，比完美的一整天更容易坚持。"
-        else:
-            headline = "今天走了很远。提瓦特的风会记得这段安静而认真的时间。"
-
-        longest = 0
-        longest_name = ""
-        for info in subjects:
-            if info["streak"] > longest:
-                longest = info["streak"]
-                longest_name = info["name"]
-
-        quote = quote or {"speaker": "Black", "text": ""}
-        quote_text = str(quote.get("text", "")).strip()
-        quote_speaker = str(quote.get("speaker", "Black"))
-        lines = [
-            f"# {d.year}年{d.month}月{d.day}日 · 修习手札",
-            "",
-            f"> 周{weekday} · 由 Black 自动记录于 {now.strftime('%H:%M')}",
-            "",
-            headline,
-            "",
-            "## 今日总览",
-            "",
-            f"- **总修习时长**：{format_duration(total)}",
-            f"- **目标达成**：{goals_done} / {max(1, len(subjects))} 个方向",
-            f"- **连续修习**：{longest_name or '—'} {longest} 天" if longest else "- **连续修习**：—",
-            f"- **今日完成条目**：{'、'.join(study_names) if study_names else '暂无'}",
-            "",
-            "| 方向 | 今日 | 累计 | 连续 | 等级 | 今日目标 |",
-            "|:---|--:|--:|--:|--:|--:|",
-            *rows,
-            "",
-            "## 分项明细",
-            "",
-            *details,
-            "## Black 的手札",
-            "",
-            f"> {quote_speaker}：{quote_text}" if quote_text else "> 今天也辛苦了。明天见，旅行者。",
-            "",
-            "---",
-            "",
-            "*这一页由 Black 在你本地生成。数据只留在这台电脑上。*",
-            "",
-            "## 旅行者手记",
-            "",
-            USER_NOTES_MARKER,
-            "",
-        ]
-        return "\n".join(lines)
-
-    def write_daily_note(self, date_key: str | None = None, quote: dict | None = None, *, now: datetime | None = None) -> Path:
-        now = now or datetime.now()
-        key = date_key or _today_key(now)
-        path = self.journal_path(key)
-        preserved = ""
-        if path.exists():
-            try:
-                old = path.read_text(encoding="utf-8")
-                if USER_NOTES_MARKER in old:
-                    preserved = old.split(USER_NOTES_MARKER, 1)[1]
-            except Exception:
-                preserved = ""
-        text = self.daily_markdown(key, quote=quote, now=now)
-        if preserved.strip():
-            text = text.replace(
-                USER_NOTES_MARKER + "\n",
-                USER_NOTES_MARKER + "\n" + preserved.lstrip("\n").rstrip() + "\n",
-                1,
-            )
+    @staticmethod
+    def _write_text(path, text):
+        path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".md.tmp")
-        tmp.write_text(text, encoding="utf-8")
+        tmp.write_text(text, encoding="utf8")
         os.replace(tmp, path)
+
+    def _migrate_note(self, key):
+        path = self.journal_path(key)
+        if not path.exists():
+            return
+        old = path.read_text("utf8")
+        if USER_NOTES_MARKER not in old:
+            return
+        archive = self.journal_dir / "legacy" / path.name
+        if not archive.exists():
+            self._write_text(archive, old)
+        personal = old.split(USER_NOTES_MARKER, 1)[1].lstrip("\n")
+        if personal.strip() and not self.diary_path(key).exists():
+            self._write_text(self.diary_path(key), personal)
+
+    def diary_text(self, key):
+        path = self.diary_path(key)
+        self._migrate_note(key)
+        return path.read_text("utf8") if path.exists() else ""
+
+    def save_diary(self, key, text):
+        self._write_text(self.diary_path(key), text)
+
+    def daily_markdown(self, date_key, quote=None, *, now=None):
+        day = date_cls.fromisoformat(date_key)
+        live = self._live_map(now or datetime.now())
+        rows = []
+        total = 0
+        for sub in self.data["subjects"]:
+            seconds = sub["days"].get(date_key, 0) + live.get(sub["id"], {}).get(date_key, 0)
+            total += seconds
+            if seconds or day == date_cls.today():
+                goal = self.goal_for(sub, date_key)
+                rows.append(f"- **{sub['name']}**　{format_duration(seconds)}　·　目标 {goal} 分钟")
+        return "\n".join([f"# {day} · 周{WEEKDAYS[day.weekday()]}", "",
+                          f"合计 **{format_duration(total)}**", "", *rows, ""])
+
+    def write_daily_note(self, date_key=None, quote=None, *, now=None):
+        key = date_key or _today_key(now or datetime.now())
+        text = self.daily_markdown(key, now=now)
+        self._migrate_note(key)
+        path = self.journal_path(key)
+        if not path.exists() or path.read_text("utf8") != text:
+            self._write_text(path, text)
         return path
 
-    def journal_dates(self) -> list[str]:
-        dates = sorted(
-            (p.stem for p in self.journal_dir.glob("*.md") if _parse_date(p.stem)),
-            reverse=True,
-        )
-        today = _today_key()
-        if today not in dates:
-            dates.insert(0, today)
-        return dates
+    def plans(self, key):
+        return sorted(self.data.get("agenda", {}).get(key, []), key=lambda p: p["time"])
 
-    def journal_text(self, date_key: str) -> str:
+    def save_plan(self, key, title, at, lead=0, previous=None):
+        datetime.strptime(f"{key} {at}", "%Y-%m-%d %H:%M")
+        if not title.strip() or not -1 <= lead <= 1440:
+            raise ValueError("日程内容或提醒时间无效")
+        plan = dict(title=title.strip(), time=at, lead=lead, done=False)
+        agenda = self.data.setdefault("agenda", {})
+        if previous:
+            old_key, old = previous
+            agenda[old_key].remove(old)
+            plan["done"] = old["done"]
+            if (old_key, old["time"], old["lead"]) == (key, at, lead):
+                plan["notified"] = old.get("notified", False)
+        agenda.setdefault(key, []).append(plan)
+        self.save()
+
+    def delete_plan(self, key, plan):
+        self.data["agenda"][key].remove(plan)
+        self.save()
+
+    def due_plans(self, now):
+        due = []
+        for offset in (0, 1):
+            key = (now.date() + timedelta(days=offset)).isoformat()
+            for plan in self.plans(key):
+                if plan["done"] or plan.get("notified") or plan["lead"] < 0:
+                    continue
+                at = datetime.fromisoformat(key + "T" + plan["time"])
+                if at - timedelta(minutes=plan["lead"]) <= now < at + timedelta(minutes=30):
+                    due.append(f"{key[5:]} {plan['time']}  {plan['title']}")
+                    plan["notified"] = True
+        if due:
+            self.save()
+        return due
+
+    def journal_dates(self):
+        dates = {_today_key()}
+        for folder in (self.journal_dir, self.journal_dir / "diary"):
+            dates.update(p.stem for p in folder.glob("*.md") if _parse_date(p.stem))
+        dates.update(k for k, v in self.data.get("agenda", {}).items() if v)
+        return sorted(dates, reverse=True)
+
+    def journal_text(self, date_key):
         path = self.journal_path(date_key)
         if path.exists():
-            return path.read_text(encoding="utf-8")
+            old = path.read_text("utf8")
+            if USER_NOTES_MARKER not in old:
+                return old
         return self.daily_markdown(date_key)
 
     # ------------------------------------------------------------------ chat

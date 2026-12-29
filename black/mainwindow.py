@@ -712,6 +712,25 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ timer signals
     def _on_timer_tick(self) -> None:
+        if not self._shutting_down:
+            now = datetime.now()
+            minute = now.replace(second=0, microsecond=0)
+            if getattr(self, "_agenda_minute", None) != minute:
+                self._agenda_minute = minute
+                due = self.store.due_plans(now)
+                if due:
+                    from PyQt5.QtWidgets import QMessageBox
+                    reminder = QMessageBox(QMessageBox.Information, "日程提醒", "\n".join(due))
+                    reminder.setTextFormat(Qt.PlainText)
+                    reminder.setWindowFlag(Qt.WindowStaysOnTopHint)
+                    reminder.setAttribute(Qt.WA_DeleteOnClose)
+                    if not hasattr(self, "_reminders"):
+                        self._reminders = []
+                    self._reminders.append(reminder)
+                    reminder.finished.connect(lambda: self._reminders.remove(reminder))
+                    reminder.show()
+                if self.stack.currentIndex() == 1 and self.store.actives():
+                    self.journal_page.refresh(write_today=True)
         # TimerEngine keeps saving and checking day rollover in the tray.
         if self._shutting_down or not self.isVisible() or self.isMinimized():
             return

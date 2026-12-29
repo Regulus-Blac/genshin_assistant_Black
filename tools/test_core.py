@@ -93,12 +93,13 @@ def test_journal_user_notes_preserved():
     path = store.write_daily_note("2026-11-16", now=datetime(2026, 11, 16, 9, 21))
     text = path.read_text(encoding="utf-8")
     marker = "<!-- BLACK:USER-NOTES -->"
-    assert marker in text
+    text += marker
     path.write_text(text.replace(marker, marker + "\n- 今天发现自己还是喜欢写代码。\n"), encoding="utf-8")
     # regenerate as the UI does
     store.write_daily_note("2026-11-16", now=datetime(2026, 11, 16, 10, 0))
     text2 = path.read_text(encoding="utf-8")
-    assert "今天发现自己还是喜欢写代码" in text2, text2
+    assert "今天发现自己还是喜欢写代码" not in text2
+    assert "今天发现自己还是喜欢写代码" in store.diary_text("2026-11-16")
     print("user notes preserved ok")
 
 

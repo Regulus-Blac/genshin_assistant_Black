@@ -91,6 +91,9 @@ def main() -> int:
     win.study_page.grab().save(str(TEST / "parallel_chip.png"))
     print("two running again:", len(store.active_subjects()))
     win._shutdown()
+    win.close()
+    win.deleteLater()
+    QTest.qWait(150)
     app.quit()
     print("OK")
     return 0

@@ -236,6 +236,7 @@ class SubjectCard(QFrame):
     toggle_requested = pyqtSignal(str)
     edit_requested = pyqtSignal(str)
     delete_requested = pyqtSignal(str)
+    manual_requested = pyqtSignal(str)
     goal_requested = pyqtSignal(str)
 
     def __init__(self, info: dict, parent: QWidget | None = None) -> None:
@@ -295,9 +296,12 @@ class SubjectCard(QFrame):
 
         timer_row = QHBoxLayout()
         timer_row.setSpacing(8)
-        self.timer_label = QLabel("00:00:00")
+        self.timer_label = QPushButton("00:00:00")
+        self.timer_label.setCursor(Qt.PointingHandCursor)
+        self.timer_label.setToolTip("点击补记今天或过去的修习时间")
+        self.timer_label.clicked.connect(lambda: self.manual_requested.emit(self.info["id"]))
         self.timer_label.setStyleSheet(
-            f"font-family: '{theme.MONO}'; font-size: 28px; font-weight: 500; color: {theme.TEXT}; letter-spacing: 1px;"
+            f"border: none; padding: 0; background: transparent; font-family: '{theme.MONO}'; font-size: 28px; font-weight: 500; color: {theme.TEXT}; letter-spacing: 1px;"
         )
         timer_row.addWidget(self.timer_label)
         timer_row.addStretch(1)
@@ -349,7 +353,7 @@ class SubjectCard(QFrame):
             self.play_btn.setToolTip("暂停并记录" if active else "开始计时")
             self.live_dot.setVisible(active)
             self.timer_label.setStyleSheet(
-                f"font-family: '{theme.MONO}'; font-size: 28px; font-weight: 500; "
+                f"border: none; padding: 0; background: transparent; font-family: '{theme.MONO}'; font-size: 28px; font-weight: 500; "
                 f"color: {theme.GOLD_BRIGHT if active else theme.TEXT}; letter-spacing: 1px;"
             )
             self.update()
@@ -657,6 +661,7 @@ class StudyPage(QWidget):
             card = SubjectCard(info)
             card.toggle_requested.connect(self._toggle_subject)
             card.edit_requested.connect(self._edit_subject)
+            card.manual_requested.connect(self._manual_time)
             card.goal_requested.connect(self._today_goal)
             card.delete_requested.connect(self._delete_subject)
             self.cards[info["id"]] = card
@@ -805,6 +810,37 @@ class StudyPage(QWidget):
             self.store.add_subject(**dlg.result_data)
             self.rebuild()
             self.data_changed.emit()
+
+    def _manual_time(self, sid):
+        from PyQt5.QtCore import QDate
+        from PyQt5.QtWidgets import QDateEdit, QMessageBox
+        sub = self.store.subject(sid)
+        dlg = GenshinDialog(self.window(), "补记修习", f"{sub['name']} · 只修改手动补记部分，计时器记录保持不变。")
+        day = QDateEdit(QDate.currentDate())
+        day.setMaximumDate(QDate.currentDate())
+        day.setCalendarPopup(True)
+        day.setDisplayFormat("yyyy-MM-dd")
+        minutes = QSpinBox()
+        minutes.setRange(0, 1440)
+        minutes.setSuffix(" 分钟")
+        dlg.add_field("日期", day)
+        dlg.add_field("当天补记总量", minutes, "填 0 可撤销该日的补记。")
+        def load():
+            minutes.setValue(sub.get("manual", {}).get(day.date().toString(Qt.ISODate), 0))
+        def accept():
+            try:
+                self.store.set_manual_minutes(sid, day.date().toString(Qt.ISODate), minutes.value())
+            except (ValueError, OSError) as exc:
+                QMessageBox.warning(dlg, "补记", str(exc))
+                return
+            dlg.accept()
+        day.dateChanged.connect(load)
+        load()
+        dlg.add_button("取消").clicked.connect(dlg.reject)
+        dlg.add_button("保存", primary=True).clicked.connect(accept)
+        if dlg.exec_():
+            self.data_changed.emit()
+        dlg.deleteLater()
 
     def _today_goal(self, subject_id: str) -> None:
         sub = self.store.subject(subject_id)
