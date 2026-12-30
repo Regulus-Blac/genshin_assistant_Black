@@ -1,0 +1,134 @@
+{
+  "name": "皮卡丘",
+  "title": "电气小屋",
+  "caption": "PIKA DESK",
+  "location": "皮卡丘的秘密基地",
+  "user": "训练家",
+  "badge": "电光",
+  "milestones": "道馆挑战倒计时",
+  "whisper": "PIKA PIKA",
+  "icon": "icon.png",
+  "brand_day": "icon.png",
+  "brand_night": "icon.png",
+  "default": "pikachu",
+  "gallery": "gallery.json",
+  "emblems": "emblems",
+  "elements": {
+    "dendro": {
+      "label": "电流",
+      "color": "#8fe36a",
+      "dark": "#3f6b2a"
+    },
+    "hydro": {
+      "label": "蓄电",
+      "color": "#6fb8ff",
+      "dark": "#2f5f8a"
+    },
+    "electro": {
+      "label": "闪电",
+      "color": "#ffd23f",
+      "dark": "#8a6b12"
+    },
+    "anemo": {
+      "label": "疾风",
+      "color": "#7fe3d0",
+      "dark": "#2f6b60"
+    },
+    "geo": {
+      "label": "大地",
+      "color": "#e0bd78",
+      "dark": "#6d5732"
+    },
+    "pyro": {
+      "label": "火花",
+      "color": "#ff9e7a",
+      "dark": "#8a3f2a"
+    },
+    "cryo": {
+      "label": "冰晶",
+      "color": "#a9dfe8",
+      "dark": "#456b73"
+    },
+    "default": {
+      "label": "星光",
+      "color": "#ffe98a",
+      "dark": "#8a6b12"
+    }
+  },
+  "dark": {
+    "INK": "#0d0f14",
+    "BG": "#14161c",
+    "BG2": "#1a1d24",
+    "PANEL": "#20242c",
+    "PANEL2": "#272c36",
+    "PANEL3": "#2f3540",
+    "GOLD": "#ffd23f",
+    "GOLD_BRIGHT": "#ffe98a",
+    "GOLD_SOFT": "#d9ad2a",
+    "GOLD_DARK": "#8a6b12",
+    "TEXT": "#fff8e1",
+    "TEXT_SOFT": "#f0e4c3",
+    "MUTED": "#c2b48e",
+    "FAINT": "#8f8468",
+    "TEAL": "#5fd6c8",
+    "HYDRO": "#6fb8ff",
+    "GREEN": "#a8d96a",
+    "PURPLE": "#c3a6ff",
+    "ROSE": "#ff9e7a",
+    "RED": "#ff6f61",
+    "WHITE": "#fffdf3"
+  },
+  "light": {
+    "INK": "#fff8dd",
+    "BG": "#fff2c2",
+    "BG2": "#ffe9a8",
+    "PANEL": "#fffdf4",
+    "PANEL2": "#fff6d8",
+    "PANEL3": "#ffedb5",
+    "GOLD": "#a86e00",
+    "GOLD_BRIGHT": "#8a5a00",
+    "GOLD_SOFT": "#b8841a",
+    "GOLD_DARK": "#e8c56a",
+    "TEXT": "#3a2a0a",
+    "TEXT_SOFT": "#4d3814",
+    "MUTED": "#6b5426",
+    "FAINT": "#8a7240",
+    "TEAL": "#1d7f78",
+    "HYDRO": "#1f6fa8",
+    "GREEN": "#4d7f2a",
+    "PURPLE": "#6a4fa8",
+    "ROSE": "#b25a3a",
+    "RED": "#c23a2a",
+    "WHITE": "#ffffff"
+  },
+  "order": [
+    "皮卡丘"
+  ],
+  "greetings": [
+    "皮卡！天亮了，今天想先啃哪一块？",
+    "皮卡皮卡！早饭吃了吗？吃饱了才有力气训练。",
+    "皮卡～中午啦，本皮陪你慢慢来，不着急。",
+    "皮卡！下午的困劲儿，让本皮用电火花赶跑它！",
+    "皮卡皮卡，灯亮了。今天的进度，本皮都替你记着。",
+    "皮卡……夜深了，收好尾巴，我们明天继续。"
+  ],
+  "sources": {
+    "auto": ["bulbagarden", "w52poke", "pokemon_official", "pixiv_tag"],
+    "manual": ["bulbagarden", "w52poke", "pokemon_official", "pixiv_tag"],
+    "tags": {
+      "pixiv_tag": ["pikachu", "皮卡丘"]
+    }
+  },
+  "fonts": {
+    "display": {
+      "file": "fonts/ZCOOLKuaiLe-Regular.ttf",
+      "family": "ZCOOL KuaiLe"
+    }
+  },
+  "pet": "摸摸皮卡丘",
+  "pet_icon": "heart",
+  "study": "一道题一道题地打过去，像打道馆一样。",
+  "chat": "皮卡皮卡！有什么想跟本皮说的？",
+  "welcome": "皮卡皮卡！欢迎来到电气小屋。点一下修习卡片上的目标，本皮陪你一起变强！",
+  "joined": "皮卡！以后就由本皮陪你训练啦。"
+}

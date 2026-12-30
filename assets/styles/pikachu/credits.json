@@ -1,0 +1,41 @@
+{
+  "pack": "pikachu",
+  "items": [
+    {
+      "file": "art/pikachu-01.png",
+      "role": "皮卡丘立绘",
+      "source": "https://pokemondb.net/pokedex/pikachu",
+      "author": "Pokémon / Nintendo（官方 artwork，经 PokemonDB 公开整理）",
+      "license": "官方公开素材，版权归 Pokémon / Nintendo 所有"
+    },
+    {
+      "file": "art/pikachu-avatar.png",
+      "role": "皮卡丘头像（由立绘裁切）",
+      "source": "https://pokemondb.net/pokedex/pikachu",
+      "author": "Pokémon / Nintendo（官方 artwork，经 PokemonDB 公开整理）",
+      "license": "官方公开素材，版权归 Pokémon / Nintendo 所有"
+    },
+    {
+      "file": "icon.png",
+      "role": "应用图标（皮卡丘）",
+      "source": "https://pokemondb.net/pokedex/pikachu",
+      "author": "Pokémon / Nintendo（官方 artwork，经 PokemonDB 公开整理）",
+      "license": "官方公开素材，版权归 Pokémon / Nintendo 所有"
+    },
+    {
+      "file": "emblems/",
+      "role": "八色标徽记（24x24 线稿，每色两版）",
+      "source": "项目自绘",
+      "author": "项目自绘",
+      "license": "项目自制，可自由修改"
+    }
+  ],
+  "fonts": [
+    {
+      "file": "fonts/ZCOOLKuaiLe-Regular.ttf",
+      "family": "ZCOOL KuaiLe",
+      "license": "OFL-1.1",
+      "source": "https://github.com/google/fonts/tree/main/ofl/zcoolkuaile"
+    }
+  ]
+}

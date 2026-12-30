@@ -1,0 +1,21 @@
+{
+  "characters": [
+    {
+      "id": "pikachu",
+      "name": "皮卡丘",
+      "title": "电气小屋的皮卡丘",
+      "element": "electro",
+      "color": "#ffd23f",
+      "default_look": "main",
+      "looks": [
+        {
+          "id": "main",
+          "label": "官方立绘",
+          "orientation": "portrait",
+          "art": "art/pikachu-01.png",
+          "thumb": "art/pikachu-avatar.png"
+        }
+      ]
+    }
+  ]
+}

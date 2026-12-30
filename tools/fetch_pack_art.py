@@ -20,7 +20,7 @@ import logging
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -88,7 +88,9 @@ def icon_from(img: Image.Image, background=(77, 107, 254, 255)) -> Image.Image:
     thumb.thumbnail((size - 28, size - 28), Image.Resampling.LANCZOS)
     mask = Image.new("L", thumb.size, 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, thumb.width - 1, thumb.height - 1), radius=16, fill=255)
-    thumb.putalpha(mask)
+    # Multiply with the existing alpha so transparent areas stay transparent
+    # (putalpha alone would make the zero-alpha RGB black and opaque).
+    thumb.putalpha(ImageChops.multiply(thumb.getchannel("A"), mask))
     canvas.alpha_composite(thumb, ((size - thumb.width) // 2, (size - thumb.height) // 2))
     return canvas
 
@@ -226,6 +228,7 @@ def process_target(pack: str, root: Path, target: dict, dry_run: bool) -> bool:
                 print(f"[warn] {pack}/{target['target']} 候选不可用（{row.title[:30]}）：{exc}")
     stem = destination.with_suffix("")
     placeholder = stem.with_name(stem.name + "-placeholder.svg")
+    placeholder.parent.mkdir(parents=True, exist_ok=True)
     placeholder.write_text(placeholder_for(target["target"]), "utf-8")
     upsert_item(root, {
         "file": str(placeholder.relative_to(root)).replace("\\", "/"),

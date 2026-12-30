@@ -58,7 +58,7 @@ def main() -> int:
     window.timer.start("algo")
     window.chat_page.input.setPlainText("还没发出去")
     engine = window.music_engine
-    window.titlebar.style_btn.click()
+    window._switch_style("reef")
     shot(window, "reef.png")
     assert window.music_engine is engine and store.active_subject()
     assert "珊瑚礁" in window.windowTitle() and theme.GOLD == "#5b7cff"
@@ -83,14 +83,14 @@ def main() -> int:
     assert theme.GOLD == "#2f4bbf"
     window._goto_page(1)
     window.journal_page.tabs.setCurrentIndex(1)
-    window.titlebar.style_btn.click()
+    window._switch_style("default")
     QTest.qWait(300)
     assert theme.is_light() and styles.current is styles.base
     assert window.journal_page.tabs.currentIndex() == 1
     assert store.chat_speaker == original and store.chat[-1]["content"] == "跨风格隔离"
     assert window.chat_page.input.toPlainText() == "还没发出去"
     assert store.active_subject() and len(all_characters()) > 10
-    window.titlebar.style_btn.click()
+    window._switch_style("reef")
     assert store.chat[-1]["content"] == "咕噜"
     window._shutdown()
     app.processEvents()
