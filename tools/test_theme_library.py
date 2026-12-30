@@ -319,6 +319,34 @@ def test_tag_sources_only_call_their_hosts():
     ok(added == 0 and errors and "down" in errors[0], (added, errors))
 
 
+def test_builtin_pack_assets():
+    """Every built-in theme ships its artwork, credits, font and eight emblems."""
+    for key in ("reef", "pikachu"):
+        pack = styles.packs[key]
+        root = Path(pack["root"])
+        for person in pack["characters"]:
+            ok(person["looks"], f"{key}/{person['name']} has no look")
+            for look in person["looks"]:
+                ok(Path(look["art"]).is_file() and Path(look["art"]).stat().st_size > 10000, look["art"])
+        for name in ("icon", "brand_day", "brand_night"):
+            ok(Path(pack[name]).is_file(), f"{key}/{name}")
+        data = json.loads((root / "credits.json").read_text("utf-8"))
+        credits = {item["file"] for item in data["items"]}
+        for art in (root / "art").glob("*"):
+            ok(f"art/{art.name}" in credits, f"{key}: {art.name} missing from credits")
+        ok(any(font.get("license") == "OFL-1.1" for font in data["fonts"]), f"{key} font licence")
+        ok((root / "CREDITS.md").is_file(), f"{key} CREDITS.md")
+        for element in pack["elements"]:
+            ok(theme.element_pixmap(element, 32, "white") is not None, f"{key}/{element}")
+        ok(not (root / "fish.svg").exists() and not (root / "reef.svg").exists(), f"{key} old art")
+    # the title font follows the active pack, with Cinzel as the fallback
+    for key, family in (("reef", "Quicksand Light"), ("pikachu", "ZCOOL KuaiLe"), ("default", "Cinzel")):
+        styles.activate(key)
+        theme.set_mode("dark")
+        ok(theme.DISPLAY == family, f"{key} display font: {theme.DISPLAY}")
+    styles.activate("default")
+
+
 def test_private_folders_stay_out_of_git():
     repo = TEST / "repo"
     (repo / "data/library/reef").mkdir(parents=True)
@@ -464,6 +492,7 @@ def main() -> int:
     test_private_folders_stay_out_of_git()
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
+    test_builtin_pack_assets()  # QPixmap needs a live QGuiApplication
     test_switch_transaction(app)
     print(f"OK ({_checks} checks)")
     sys.stdout.flush()

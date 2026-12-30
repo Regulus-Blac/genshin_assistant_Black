@@ -162,12 +162,14 @@ def add_readme(out: Path) -> None:
 整个文件夹拷走就等于搬家，删除即彻底清除。
 
 三、风格、语音与立绘（可选）
-- 点击标题栏的风格按钮即可切换原神和大肥鱼。日夜模式独立设置。
-- 可复制 _internal/assets/styles/reef 到 data/styles/my_pack，换掉包内的 JSON 和插画后重启。
+- 点击标题栏的风格按钮即可切换原神、大肥鱼（鲸鱼娘 + 小鲸鱼）和皮卡丘。日夜模式独立设置。
+- 可复制 _internal/assets/styles/reef 到 data/styles/my_pack，换掉包内的 JSON 和插画；
+  再点一次风格按钮即可刷新，无需重启。
+- 各主题的收藏素材分开存放：原神在 data/art_extra 与 data/voice，
+  其他主题在 data/library/<包名>/ 下；角色资源窗口的「打开素材文件夹」可直接定位。
 - 分享时只复制风格包目录，切勿分享含凭证和聊天记录的整个 data 目录。
-- 语音：data/voice/<角色名>/*.mp3；同名会覆盖内置语音。
-- 立绘：data/art_extra/<角色 id>/ 放图片，并在 data/art_extra/manifest.json 登记
-  （详细格式见 README 的「补充立绘」）。
+- 语音：data/voice/<角色名>/*.mp3（原神）；其他主题在 data/library/<包名>/voice/<角色名>/。
+- 内置主题的素材来源与许可见 assets/styles/reef/CREDITS.md 与 pikachu/CREDITS.md。
 
 四、常见问题
 - 打不开：检查是否被杀毒软件拦截；也可以把整个文件夹放到 D: 盘再试。
@@ -175,7 +177,7 @@ def add_readme(out: Path) -> None:
 - 在线功能（B 站下载、AI 对话）需要联网。
 
 五、版权
-角色图片、语音版权归 HoYoverse 及各原作者，本项目为非商业个人学习工具。
+角色图片、语音版权归 HoYoverse、Pokémon / Nintendo 及各原作者，本项目为非商业个人学习工具。
 """
     (out / "使用说明.txt").write_text(text, encoding="utf-8")
     bat_lines = [
