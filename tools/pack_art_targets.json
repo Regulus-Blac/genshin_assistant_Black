@@ -1,0 +1,67 @@
+{
+  "packs": [
+    {
+      "pack": "reef",
+      "root": "assets/styles/reef",
+      "targets": [
+        {
+          "target": "art/whale_girl-01.png",
+          "role": "鲸鱼娘立绘",
+          "min_long_edge": 1200,
+          "max_bytes": 2097152,
+          "channels": [
+            { "type": "pixiv_tag", "query": "DeepSeek 鲸鱼娘" },
+            { "type": "bilibili_tag", "query": "DeepSeek鲸鱼娘" },
+            { "type": "bilibili_tag", "query": "大肥鱼 鲸鱼娘" }
+          ],
+          "license": "社区二创作品，版权归原作者"
+        },
+        {
+          "target": "art/whale_calf-01.png",
+          "role": "小鲸鱼立绘",
+          "min_long_edge": 900,
+          "max_bytes": 2097152,
+          "channels": [
+            { "type": "pixiv_tag", "query": "鲸鲸 鲸鱼娘" },
+            { "type": "bilibili_tag", "query": "鲸鲸 大肥鱼" }
+          ],
+          "license": "社区二创作品，版权归原作者"
+        }
+      ],
+      "fonts": [
+        {
+          "file": "fonts/Quicksand-Regular.ttf",
+          "family": "Quicksand",
+          "license": "OFL-1.1",
+          "source": "https://github.com/google/fonts/tree/main/ofl/quicksand"
+        }
+      ]
+    },
+    {
+      "pack": "pikachu",
+      "root": "assets/styles/pikachu",
+      "targets": [
+        {
+          "target": "art/pikachu-01.png",
+          "role": "皮卡丘立绘",
+          "min_long_edge": 900,
+          "max_bytes": 2097152,
+          "channels": [
+            { "type": "bulbagarden", "query": "Pikachu official artwork" },
+            { "type": "pokemon_official", "query": "Pikachu" },
+            { "type": "pixiv_tag", "query": "皮卡丘 ピカチュウ" }
+          ],
+          "license": "官方公开素材 / 社区二创作品，版权归原作者"
+        }
+      ],
+      "fonts": [
+        {
+          "file": "fonts/ZCOOLKuaiLe-Regular.ttf",
+          "family": "ZCOOL KuaiLe",
+          "license": "OFL-1.1",
+          "source": "https://github.com/google/fonts/tree/main/ofl/zcoolkuaile"
+        }
+      ]
+    }
+  ]
+}

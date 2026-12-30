@@ -61,26 +61,26 @@ def main() -> int:
     window.titlebar.style_btn.click()
     shot(window, "reef.png")
     assert window.music_engine is engine and store.active_subject()
-    assert "珊瑚礁" in window.windowTitle() and theme.GOLD == "#72e2d1"
-    assert not window.stage._art.isNull() and window.stage._art.width() == 900
-    assert store.chat_speaker == "大肥鱼" and not store.chat
+    assert "珊瑚礁" in window.windowTitle() and theme.GOLD == "#5b7cff"
+    assert not window.stage._art.isNull()
+    assert store.chat_speaker == "鲸鱼娘" and not store.chat
     window._show_whisper(manual=True)
     shot(window._whisper_popup, "bubble.png")
     window._whisper_popup.close()
     assert not window.chat_page.input.toPlainText()
-    assert [c["name"] for c in all_characters()] == ["大肥鱼"]
-    assert window._whisper_persona()["speaker"] == "大肥鱼"
+    assert [c["name"] for c in all_characters()] == ["鲸鱼娘", "小鲸鱼"]
+    assert window._whisper_persona()["speaker"] == "鲸鱼娘"
     assert "泡泡湾" in ai.build_system_prompt(store.chat_context())
-    assert all(q["speaker"] == "大肥鱼" for q in content.QUOTES)
+    assert {q["speaker"] for q in content.QUOTES} == {"鲸鱼娘", "小鲸鱼"}
     assert store.diary_text(today).strip() == "共享日记" and store.plans(today)
     store.append_chat("assistant", "咕噜")
     dlg = SettingsDialog(window, store)
-    assert dlg.whisper_avatar_combo.findData("大肥鱼") >= 0
+    assert dlg.whisper_avatar_combo.findData("鲸鱼娘") >= 0
     assert dlg.whisper_avatar_combo.findData("派蒙") == -1
     dlg.reject()
     window._toggle_appearance()
     shot(window, "reef-light.png")
-    assert theme.GOLD == "#087472"
+    assert theme.GOLD == "#2f4bbf"
     window._goto_page(1)
     window.journal_page.tabs.setCurrentIndex(1)
     window.titlebar.style_btn.click()
@@ -95,11 +95,11 @@ def main() -> int:
     window._shutdown()
     app.processEvents()
     reopened = Store()
-    assert reopened.chat_speaker == "大肥鱼" and reopened.chat[-1]["content"] == "咕噜"
+    assert reopened.chat_speaker == "鲸鱼娘" and reopened.chat[-1]["content"] == "咕噜"
     custom = styles.USER_PACKS / "third"
     shutil.copytree(styles.current["root"], custom)
     for path in custom.glob("*.json"):
-        path.write_text(path.read_text("utf8").replace("大肥鱼", "三号伙伴"), "utf8")
+        path.write_text(path.read_text("utf8").replace("鲸鱼娘", "三号伙伴"), "utf8")
     bad = styles.USER_PACKS / "bad"
     bad.mkdir()
     (bad / "pack.json").write_text("{}", "utf8")

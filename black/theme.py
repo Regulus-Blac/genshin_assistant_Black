@@ -1,7 +1,9 @@
 """Visual language for Black: midnight ink, pale gold and Teyvat glass."""
 from __future__ import annotations
 
+import logging
 import re
+from pathlib import Path
 
 from PyQt5.QtCore import QByteArray, QPointF, QRectF, Qt
 from PyQt5.QtGui import (
@@ -20,6 +22,8 @@ from PyQt5.QtWidgets import QApplication, QWidget
 
 from . import styles
 from .paths import FONTS, IMAGES
+
+log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # palette
@@ -61,10 +65,13 @@ def set_mode(mode: str | None) -> str:
     global GOLD, GOLD_BRIGHT, GOLD_SOFT, GOLD_DARK
     global TEXT, TEXT_SOFT, MUTED, FAINT
     global TEAL, HYDRO, GREEN, PURPLE, ROSE, RED, WHITE
+    global DISPLAY
     MODE = normalize_mode(mode)
     ELEMENTS.clear()
     ELEMENTS.update(styles.current["elements"])
     _element_cache.clear()
+    _icon_cache.clear()
+    DISPLAY = display_family()
     palette = styles.current[MODE]
     _prepare_colors()
     for key, value in palette.items():
@@ -84,6 +91,14 @@ SERIF = "Noto Serif SC"
 SANS = "Noto Sans SC"
 MONO = "Cascadia Mono"
 DISPLAY = "Cinzel"
+_loaded_fonts: set[str] = set()
+
+
+def display_family() -> str:
+    """The active pack's title font, falling back to the bundled Cinzel."""
+    fonts = styles.current.get("fonts") or {}
+    display = fonts.get("display") or {}
+    return str(display.get("family") or "Cinzel")
 
 ELEMENTS = dict(styles.base["elements"])
 
@@ -112,11 +127,22 @@ def mix(c1: str | QColor, c2: str | QColor, t: float) -> QColor:
 
 
 def init_fonts() -> None:
-    if "Cinzel" in QFontDatabase().families():
-        return
-    path = FONTS / "Cinzel.ttf"
-    if path.exists():
-        QFontDatabase.addApplicationFont(str(path))
+    """Load the title font every discovered pack declares (plus the fallback)."""
+    for pack in styles.packs.values():
+        path = str(((pack.get("fonts") or {}).get("display") or {}).get("file") or "")
+        if not path or path in _loaded_fonts:
+            continue
+        if not Path(path).is_file():
+            log.warning("风格包 %s 的字体文件不存在，已回退默认字体", pack.get("name"))
+            continue
+        if QFontDatabase.addApplicationFont(path) < 0:
+            log.warning("风格包 %s 的字体无法加载，已回退默认字体：%s", pack.get("name"), path)
+        else:
+            _loaded_fonts.add(path)
+    if "Cinzel" not in QFontDatabase().families():
+        path = FONTS / "Cinzel.ttf"
+        if path.exists():
+            QFontDatabase.addApplicationFont(str(path))
 
 
 def font(size: int, family: str = SANS, weight: int = 400, letter_spacing: float = 0) -> QFont:
@@ -180,6 +206,9 @@ _ICONS = {
     "landscape": '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h11M6.5 14h7"/>',
     "portrait": '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M10 7h4M10 11h4"/>',
     "cat": '<path d="M5 9 4 3l5 3h6l5-3-1 6v5a7 7 0 0 1-14 0z"/><path d="M9 12h.01M15 12h.01M10.5 15.5c1 .8 2 .8 3 0"/>',
+    "whale": '<path d="M3.5 12.5c2.2-3.4 5.4-5 9-5 3.2 0 5.7 1.2 7 3.5-1 .3-1.8 1-2.1 2 '
+             '.9.4 1.6 1.2 2 2.3-2.2 2-5.2 3-8.6 3-4.5 0-7.5-2-9.3-4.3z"/>'
+             '<path d="M8.6 9.6v.01"/><path d="M17 6.5c.6-1.2 1.5-2 2.7-2.4M17.6 4.1c-.3 1.2-.2 2.2.3 3.1"/>',
     "lock": '<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
     "info": '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.1"/>',
     "calendar": '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/>',
@@ -263,12 +292,13 @@ def element_pixmap(element: str, size: int = 128, variant: str = "white") -> QPi
     element = str(element or "default").lower()
     if element not in ELEMENTS:
         element = "default"
-    if element == "default":
-        element = "geo"
     key = (element, variant, int(size))
     if key in _element_cache:
         return _element_cache[key]
     path = styles.emblem(element, variant)
+    if not path and element == "default":
+        # The default pack ships no ``default`` glyph; its star uses geo.
+        path = styles.emblem("geo", variant)
     if not path:
         return None
     renderer = QSvgRenderer(str(path))
@@ -367,7 +397,7 @@ QFrame#InnerCard {
     border-radius: 10px;
 }
 QLabel { background: transparent; }
-QLabel#Brand { font-family: "Cinzel"; font-size: 24px; font-weight: 600; color: __GOLD__; letter-spacing: 5px; }
+QLabel#Brand { font-family: "__DISPLAY__"; font-size: 24px; font-weight: 600; color: __GOLD__; letter-spacing: 5px; }
 QLabel#BrandSub { font-family: "Noto Serif SC"; font-size: 10px; color: __MUTED__; letter-spacing: 2px; }
 QLabel#PageTitle { font-family: "Noto Serif SC"; font-size: 26px; font-weight: 600; color: __TEXT__; letter-spacing: 2px; }
 QLabel#SectionTitle { font-family: "Noto Serif SC"; font-size: 17px; font-weight: 600; color: __TEXT__; letter-spacing: 1px; }
@@ -595,6 +625,7 @@ def stylesheet() -> str:
         "__MUTED__": MUTED,
         "__FAINT__": FAINT,
         "__TEAL__": TEAL,
+        "__DISPLAY__": DISPLAY,
         "__ARROW__": str(IMAGES / "chevron_down.png").replace("\\", "/"),
     }
     out = _QSS
@@ -767,6 +798,20 @@ def lighten_qss(text: str) -> str:
 
 _pack_colors = {}
 
+# Literal colours inside ``_light_overrides`` that the default pack's
+# ``surfaces.light`` table does not cover.  They are remapped only for
+# non-default packs, so the Genshin daylight palette stays pixel-identical.
+_LIGHT_OVERRIDE_KEYS = {
+    "#fffdf8": "PANEL",
+    "#fffaf0": "WHITE",
+    "#fdf8ef": "PANEL",
+    "#f0e5d3": "BG2",
+    "#fff9ee": "PANEL",
+    "#fffbf3": "PANEL2",
+    "#fffcf7": "PANEL",
+    "#987536": "GOLD",
+}
+
 
 def _prepare_colors():
     # Map legacy inline styles to the same named slots as the painters.
@@ -778,6 +823,8 @@ def _prepare_colors():
         for key, original in styles.base[mode].items():
             _pack_colors[original] = palette[key]
         for original, key in styles.base["surfaces"][mode].items():
+            _pack_colors[original] = palette[key]
+        for original, key in _LIGHT_OVERRIDE_KEYS.items():
             _pack_colors[original] = palette[key]
 
 

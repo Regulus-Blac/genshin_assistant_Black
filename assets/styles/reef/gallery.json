@@ -1,19 +1,36 @@
 {
   "characters": [
     {
-      "id": "puffer",
-      "name": "大肥鱼",
-      "title": "泡泡湾的河豚",
-      "element": "pyro",
-      "color": "#ffb477",
-      "default_look": "reef",
+      "id": "whale_girl",
+      "name": "鲸鱼娘",
+      "title": "泡泡湾的鲸鱼娘",
+      "element": "hydro",
+      "color": "#5b7cff",
+      "default_look": "main",
       "looks": [
         {
-          "id": "reef",
-          "label": "珊瑚海",
+          "id": "main",
+          "label": "月光海",
           "orientation": "portrait",
-          "art": "reef.svg",
-          "thumb": "fish.svg"
+          "art": "art/whale_girl-01.png",
+          "thumb": "art/whale_girl-avatar.png"
+        }
+      ]
+    },
+    {
+      "id": "whale_calf",
+      "name": "小鲸鱼",
+      "title": "鲸鱼娘的小跟班",
+      "element": "default",
+      "color": "#9fc1ff",
+      "default_look": "main",
+      "looks": [
+        {
+          "id": "main",
+          "label": "欧鲸鲸",
+          "orientation": "landscape",
+          "art": "art/whale_calf-01.png",
+          "thumb": "art/whale_calf-01.png"
         }
       ]
     }

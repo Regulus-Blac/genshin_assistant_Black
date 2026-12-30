@@ -1,0 +1,41 @@
+{
+  "pack": "reef",
+  "items": [
+    {
+      "file": "art/whale_girl-01.png",
+      "role": "鲸鱼娘立绘",
+      "source": "https://www.bilibili.com/video/BV1kv2CzcEZh",
+      "author": "Whale_喵喵",
+      "license": "社区二创作品，版权归原作者"
+    },
+    {
+      "file": "art/whale_girl-avatar.png",
+      "role": "鲸鱼娘头像（由立绘裁切）",
+      "source": "https://www.bilibili.com/video/BV1kv2CzcEZh",
+      "author": "Whale_喵喵",
+      "license": "社区二创作品，版权归原作者"
+    },
+    {
+      "file": "art/whale_calf-01.png",
+      "role": "小鲸鱼立绘",
+      "source": "https://www.bilibili.com/video/BV1Uh21zrEVK",
+      "author": "Doll的欧鲸鲸",
+      "license": "社区二创作品，版权归原作者"
+    },
+    {
+      "file": "icon.png",
+      "role": "应用图标（小鲸鱼）",
+      "source": "https://www.bilibili.com/video/BV1Uh21zrEVK",
+      "author": "Doll的欧鲸鲸",
+      "license": "社区二创作品，版权归原作者"
+    }
+  ],
+  "fonts": [
+    {
+      "file": "fonts/Quicksand-Regular.ttf",
+      "family": "Quicksand Light",
+      "license": "OFL-1.1",
+      "source": "https://github.com/google/fonts/tree/main/ofl/quicksand"
+    }
+  ]
+}

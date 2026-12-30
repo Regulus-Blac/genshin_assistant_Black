@@ -85,10 +85,12 @@ class ResourceDialog(GenshinDialog):
         elif self._catalog_spec:
             self.add_note("自动优先匹配图鉴祈愿立绘与中文问候、闲聊。也可以在下方手动查找和预览。")
         else:
-            self._fill_pack_characters()
             self.add_note("选择当前主题的角色，会按本主题声明的来源自动查找立绘与台词。也可以在下方手动查找和预览。")
         self.name = QLineEdit(name)
         self.name.setPlaceholderText("目标角色名，可填写新角色")
+        if self._auto and not self._catalog_spec:
+            # Theme-specific sources pick from the pack's own characters.
+            self._fill_pack_characters()
         self.pronoun = QComboBox()
         self.pronoun.addItems(["新角色称呼", "他", "她"])
         self.source = QComboBox()

@@ -7,11 +7,12 @@
   "badge": "色标",
   "milestones": "靠岸倒计时",
   "whisper": "BUBBLE MAIL",
-  "icon": "fish.svg",
-  "brand_day": "fish.svg",
-  "brand_night": "fish.svg",
-  "default": "puffer",
+  "icon": "icon.png",
+  "brand_day": "icon.png",
+  "brand_night": "icon.png",
+  "default": "whale_girl",
   "gallery": "gallery.json",
+  "emblems": "emblems",
   "elements": {
     "dendro": {
       "label": "海草",
@@ -50,58 +51,59 @@
     },
     "default": {
       "label": "珍珠",
-      "color": "#d9bc7d",
-      "dark": "#65512f"
+      "color": "#9fc1ff",
+      "dark": "#2f4bbf"
     }
   },
   "dark": {
-    "INK": "#03171e",
-    "BG": "#06252e",
-    "BG2": "#0a3038",
-    "PANEL": "#0c3542",
-    "PANEL2": "#114553",
-    "PANEL3": "#175463",
-    "GOLD": "#72e2d1",
-    "GOLD_BRIGHT": "#b1fff1",
-    "GOLD_SOFT": "#65bfb8",
-    "GOLD_DARK": "#357f82",
-    "TEXT": "#edfffc",
-    "TEXT_SOFT": "#c0e6e7",
-    "MUTED": "#93bec5",
-    "FAINT": "#729ba4",
-    "TEAL": "#75e1b5",
-    "HYDRO": "#7dcaf2",
-    "GREEN": "#a1dfa1",
-    "PURPLE": "#c8bcff",
-    "ROSE": "#ffb599",
-    "RED": "#ff9181",
-    "WHITE": "#f4fffe"
+    "INK": "#050a18",
+    "BG": "#081226",
+    "BG2": "#0c1a33",
+    "PANEL": "#102240",
+    "PANEL2": "#152c52",
+    "PANEL3": "#1b3664",
+    "GOLD": "#5b7cff",
+    "GOLD_BRIGHT": "#9fc1ff",
+    "GOLD_SOFT": "#7f9dff",
+    "GOLD_DARK": "#2f4bbf",
+    "TEXT": "#eef4ff",
+    "TEXT_SOFT": "#cfe0ff",
+    "MUTED": "#93a9d6",
+    "FAINT": "#6b82b3",
+    "TEAL": "#63e0d4",
+    "HYDRO": "#6bc8ff",
+    "GREEN": "#9ad6a0",
+    "PURPLE": "#b9a6ff",
+    "ROSE": "#ff9fb0",
+    "RED": "#ff7f8e",
+    "WHITE": "#f7fbff"
   },
   "light": {
-    "INK": "#eefbfa",
-    "BG": "#dbf5f2",
-    "BG2": "#c9e8e8",
-    "PANEL": "#f6ffff",
-    "PANEL2": "#e4f7f8",
-    "PANEL3": "#ceeeee",
-    "GOLD": "#087472",
-    "GOLD_BRIGHT": "#086563",
-    "GOLD_SOFT": "#126860",
-    "GOLD_DARK": "#8ec4c5",
-    "TEXT": "#112f38",
-    "TEXT_SOFT": "#184351",
-    "MUTED": "#305765",
-    "FAINT": "#4a6e79",
-    "TEAL": "#157a6e",
-    "HYDRO": "#206f96",
-    "GREEN": "#468140",
-    "PURPLE": "#7658a8",
-    "ROSE": "#a84b31",
-    "RED": "#b24c4c",
-    "WHITE": "#f6ffff"
+    "INK": "#eef4ff",
+    "BG": "#dfe9ff",
+    "BG2": "#d0ddff",
+    "PANEL": "#f7faff",
+    "PANEL2": "#eaf1ff",
+    "PANEL3": "#d8e5ff",
+    "GOLD": "#2f4bbf",
+    "GOLD_BRIGHT": "#1b3a9e",
+    "GOLD_SOFT": "#3d5fd1",
+    "GOLD_DARK": "#a9bcff",
+    "TEXT": "#142142",
+    "TEXT_SOFT": "#22335c",
+    "MUTED": "#3f5480",
+    "FAINT": "#5b6f99",
+    "TEAL": "#1d7f78",
+    "HYDRO": "#1f6fa8",
+    "GREEN": "#3f7f46",
+    "PURPLE": "#5b48a8",
+    "ROSE": "#a84b6a",
+    "RED": "#b23a4a",
+    "WHITE": "#ffffff"
   },
   "order": [
-    "大肥鱼"
+    "鲸鱼娘",
+    "小鲸鱼"
   ],
   "greetings": [
     "珊瑚都睡了。放下书，咱们也钻进被窝吧。",
@@ -111,10 +113,24 @@
     "夜潜灯亮了。你的书桌，正好在光里。",
     "最后一个泡泡送给今天。明天见。"
   ],
-  "pet": "碰个鳍",
-  "pet_icon": "sparkle",
+  "sources": {
+    "auto": ["bilibili_tag", "pixiv_tag"],
+    "manual": ["bilibili_tag", "pixiv_tag"],
+    "tags": {
+      "bilibili_tag": ["deepseek大肥鱼", "蓝色大肥鱼", "鲸鱼娘", "DeepSeek鲸鱼娘", "鲸鲸"],
+      "pixiv_tag": ["DeepSeek", "鲸鱼娘"]
+    }
+  },
+  "fonts": {
+    "display": {
+      "file": "fonts/Quicksand-Regular.ttf",
+      "family": "Quicksand Light"
+    }
+  },
+  "pet": "戳戳欧鲸鲸",
+  "pet_icon": "whale",
   "study": "一小段专注，一个上浮的泡泡。",
   "chat": "靠近一点，听听泡泡湾的消息。",
-  "welcome": "咕噜，欢迎潜入泡泡湾！点一下修习卡片上的目标，定好今天要游多远。",
-  "joined": "来和我一起潜到书页深处吧！"
+  "welcome": "咕噜，欢迎潜入泡泡湾！本鱼和欧鲸鲸都在。点一下修习卡片上的目标，定好今天要游多远吧。",
+  "joined": "来和我一起潜到书页深处吧，老大！"
 }
