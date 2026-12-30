@@ -25,9 +25,16 @@ from PyQt5.QtMultimedia import QMediaContent, QMediaPlayer
 
 from . import styles
 from .paths import BUNDLED_VOICES, DATA_DIR
+from .theme_library import voice_dir as pack_voice_dir
 
-VOICE_DIR = DATA_DIR / "voice"
+# Default-pack folder, kept for the import tools and older callers.
+VOICE_DIR = pack_voice_dir("default")
 AUDIO_SUFFIXES = {".mp3", ".wav", ".ogg", ".m4a", ".flac", ".opus"}
+
+
+def voice_root() -> Path:
+    """User voice folder of the active pack."""
+    return pack_voice_dir(styles.current["key"])
 
 
 class VoiceBank:
@@ -36,7 +43,8 @@ class VoiceBank:
     def __init__(self, folders: list[str | Path] | None = None) -> None:
         if folders is None:
             # User files first so a personal replacement wins over the bundled one.
-            folders = [VOICE_DIR, BUNDLED_VOICES if styles.current is styles.base else styles.current["root"] / "voices"]
+            bundled = BUNDLED_VOICES if styles.current is styles.base else styles.current["root"] / "voices"
+            folders = [voice_root(), bundled]
         self.folders = [Path(folder) for folder in folders]
 
     def _manifests(self) -> list[dict]:
@@ -95,12 +103,14 @@ class VoiceBank:
         speaker = str(speaker or "")
         if not speaker:
             return None
-        if styles.current is styles.base and VOICE_DIR in self.folders:
+        root = voice_root()
+        if root in self.folders:
             from .collection import library
 
-            for item in library().get(speaker, {}).get("items", {}).values():
-                if item.get("file") and item["text"] == text:
-                    path = VOICE_DIR / speaker / item["file"]
+            key = styles.current["key"]
+            for item in library(key).get(speaker, {}).get("items", {}).values():
+                if item.get("file") and item.get("text") == text:
+                    path = root / speaker / item["file"]
                     if path.is_file():
                         return path
         for mapping in self._manifests():

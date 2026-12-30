@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 import uuid
@@ -24,6 +25,9 @@ from .paths import (
     MUSIC,
     ensure_dirs,
 )
+
+log = logging.getLogger(__name__)
+STYLE_FIELDS = ("character", "look", "art", "character_order", "whisper_avatar")
 
 WEEKDAYS = "一二三四五六日"
 APP_VERSION = 1
@@ -51,6 +55,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "local_order": [],
     "last_local_track": "",
     "whisper_avatar": "@stage",
+    "visited_packs": [styles.DEFAULT],
     "companion_migrated": True,
     "character": styles.base["default"],
     "character_order": [],
@@ -199,6 +204,7 @@ class Store:
         self._last_saved: datetime | None = None
         self._load(now=now)
         self._backup_once()
+        self.cleanup_v20_reef()
         self._load_style(self.settings.get("style_pack", styles.DEFAULT))
         self.data["launches"] = int(self.data.get("launches", 0)) + 1
         self.save()
@@ -1231,15 +1237,49 @@ class Store:
         return self.daily_markdown(date_key)
 
     # ------------------------------------------------------------------ chat
-    def _load_style(self, key):
+    def _style_defaults(self, pack):
+        return dict(character=pack["default"], look="", art="", character_order=[], whisper_avatar="@stage")
+
+    def _prefs(self) -> dict:
         if not isinstance(self.settings.get("style_preferences"), dict):
             self.settings["style_preferences"] = {}
-        prefs = self.settings["style_preferences"]
+        return self.settings["style_preferences"]
+
+    def cleanup_v20_reef(self) -> bool:
+        """Drop the v2.0 大肥鱼 chat once; its old speakers no longer exist."""
+        if self.settings.get("reef_v20_cleanup") == "done":
+            return False
+        removed = False
+        for name in ("chat-reef.json", "chat-reef.json.tmp"):
+            path = self.config_path.parent / name
+            if not path.exists():
+                continue
+            try:
+                path.unlink()
+                removed = True
+            except OSError as exc:
+                log.warning("v2.0 大肥鱼对话清理失败，下次启动重试：%s", exc)
+                return False
+        if removed:
+            log.info("已清理 v2.0 大肥鱼主题的旧对话")
+        self._prefs().pop("reef", None)
+        self.settings["reef_v20_cleanup"] = "done"
+        self.save()
+        return removed
+
+    def load_style(self, key):
+        """Apply ``key``: its saved preferences (or the pack defaults), chat file."""
+        prefs = self._prefs()
         if not isinstance(key, str) or key not in styles.packs:
+            log.info("风格包 %s 不可用，已回到原神", key)
             key = styles.DEFAULT
-            self.settings.update(prefs.get(key, {}))
         target = styles.packs[key]
-        if key != styles.DEFAULT and self.settings["user_name"] == styles.base["user"]:
+        saved = prefs.get(key)
+        if isinstance(saved, dict) and saved:
+            self.settings.update(saved)
+        elif key != styles.DEFAULT:
+            self.settings.update(self._style_defaults(target))
+        if self.settings.get("user_name") in (styles.current["user"], styles.base["user"]):
             self.settings["user_name"] = target["user"]
         self.settings["style_pack"] = key
         styles.activate(key)
@@ -1247,21 +1287,33 @@ class Store:
         self.chat_path = self.config_path.parent / filename
         self._load_chat()
 
+    _load_style = load_style
+
+    def save_style_preferences(self) -> None:
+        """Keep the look/character choices of the pack we are leaving."""
+        self._save_chat()
+        old = self.settings.get("style_pack", styles.DEFAULT)
+        self._prefs()[old] = {k: self.settings.get(k) for k in STYLE_FIELDS}
+
     def switch_style(self, key):
-        old = self.settings["style_pack"]
+        old = self.settings.get("style_pack")
         if old == key or key not in styles.packs:
             return
-        self._save_chat()
-        prefs = self.settings["style_preferences"]
-        fields = ("character", "look", "art", "character_order", "whisper_avatar")
-        prefs[old] = {k: self.settings[k] for k in fields}
-        target = styles.packs[key]
-        if self.settings["user_name"] == styles.current["user"]:
-            self.settings["user_name"] = target["user"]
-        self.settings.update(prefs.get(key, dict(character=target["default"], look="", art="",
-                                                 character_order=[], whisper_avatar="@stage")))
-        self._load_style(key)
+        self.save_style_preferences()
+        self.load_style(key)
         self.save()
+
+    def mark_visited(self, key) -> bool:
+        """Record a first visit; ``True`` when the pack's welcome should show."""
+        visited = self.settings.setdefault("visited_packs", [styles.DEFAULT])
+        if not isinstance(visited, list):
+            visited = [styles.DEFAULT]
+            self.settings["visited_packs"] = visited
+        if key in visited:
+            return False
+        visited.append(key)
+        self.save()
+        return True
 
     def _load_chat(self) -> None:
         self.sessions = []
@@ -1279,8 +1331,8 @@ class Store:
                     if old:
                         self.sessions.append({"speaker": "Black", "messages": old})
                         self.session_index = 1
-            except (OSError, TypeError, ValueError):
-                pass
+            except (OSError, TypeError, ValueError) as exc:
+                log.warning("对话文件 %s 无法读取，已开始一段新的对话：%s", self.chat_path.name, exc)
         if self.session_index >= len(self.sessions):
             from .characters import get_character
             self.sessions.append({"speaker": get_character(self.settings["character"])["name"], "messages": []})

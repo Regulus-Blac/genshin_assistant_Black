@@ -414,10 +414,7 @@ class CharacterPickerDialog(GenshinDialog):
         note.setStyleSheet(f"font-size: 9px; color: {theme.FAINT};")
         self.body.addWidget(note)
 
-        if styles.current is styles.base:
-            self.add_button("角色资源").clicked.connect(self._resources)
-        else:
-            note.setText("本页展示当前风格包中的伙伴和立绘。可在资源包中添加角色、立绘与台词。")
+        self.add_button("角色资源").clicked.connect(self._resources)
         self.footer.addStretch(1)
         cancel = self.add_button("取消")
         cancel.clicked.connect(self.reject)
@@ -442,7 +439,7 @@ class CharacterPickerDialog(GenshinDialog):
         from .resource_dialog import ResourceDialog
         from .whispers import refresh_collection
 
-        dialog = ResourceDialog(self, self._metas[self._selected_id]["name"])
+        dialog = ResourceDialog(self, self._metas[self._selected_id]["name"], styles.current["key"])
         dialog.exec_()
         dialog.deleteLater()
         if not dialog.changed:

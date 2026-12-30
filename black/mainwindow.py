@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ctypes
+import logging
 import random
 import time
 from ctypes import wintypes
@@ -16,8 +17,9 @@ from PyQt5.QtCore import (
     QRect,
     Qt,
     QTimer,
+    QUrl,
 )
-from PyQt5.QtGui import QCursor, QIcon
+from PyQt5.QtGui import QCursor, QDesktopServices, QIcon
 from PyQt5.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -68,6 +70,11 @@ from .tts import TTSService
 from .whispers import choose_whisper_avatar
 from .voices import VoiceBank, VoicePlayer
 from .widgets import IconButton, NavTab, TitleBar, TrayPlayer
+from .paths import USER_PACKS
+
+log = logging.getLogger(__name__)
+SCAN_BUDGET = 0.3
+SWITCH_BUDGET = 1.5
 
 WEEKDAYS = "一二三四五六日"
 
@@ -1016,29 +1023,56 @@ class MainWindow(QMainWindow):
             self.tray.setIcon(self.windowIcon())
 
     def _choose_style(self):
-        options = [key for key in styles.packs if key != styles.current["key"]]
-        if len(options) == 1:
-            self._switch_style(options[0])
+        """Rescan the user folder, then switch directly or offer a menu."""
+        t0 = time.perf_counter()
+        styles.discover_user()
+        styles.rebind_current()
+        self.titlebar.refresh_style_button()
+        elapsed = time.perf_counter() - t0
+        if elapsed > SCAN_BUDGET:
+            log.warning("风格包扫描耗时 %.0f ms（预算 %d ms）", elapsed * 1000, SCAN_BUDGET * 1000)
+        others = [key for key in styles.packs if key != styles.current["key"]]
+        if not others:
+            NoticeDialog.show_message(self, "切换风格", "未发现其他风格包。把风格包文件夹放进 data/styles 后，再点这里就能看到它。")
+            return
+        if len(others) == 1:
+            self._switch_style(others[0])
             return
         menu = QMenu(self)
         for key, pack in styles.packs.items():
             action = menu.addAction(QIcon(pack["icon"]), pack["name"])
             action.setData(key)
             action.setEnabled(pack is not styles.current)
+        menu.addSeparator()
+        menu.addAction("打开风格包文件夹", self.open_packs_folder)
         btn = self.titlebar.style_btn
         selection = menu.exec_(btn.mapToGlobal(btn.rect().bottomLeft()))
-        if selection:
-            self._switch_style(selection.data())
+        target = selection.data() if selection else None
+        if isinstance(target, str):
+            self._switch_style(target)
         menu.deleteLater()
 
-    def _switch_style(self, key):
-        if key not in styles.packs or styles.current["key"] == key:
+    def open_packs_folder(self) -> None:
+        """Open ``data/styles`` in the file manager, creating it when missing."""
+        try:
+            USER_PACKS.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            log.warning("无法创建风格包文件夹：%s", exc)
+            NoticeDialog.show_message(self, "风格包文件夹", "无法打开风格包文件夹，请检查权限或磁盘空间。")
             return
-        if self.chat_page._busy:
-            NoticeDialog.show_message(self, "切换风格", "请等这条回复完成后再切换，以免消息进入其他对话。")
-            return
-        self._chat_drafts[styles.current["key"]] = self.chat_page.input.toPlainText()
-        self.store.switch_style(key)
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(USER_PACKS))):
+            NoticeDialog.show_message(self, "风格包文件夹", "无法打开风格包文件夹，请检查权限或磁盘空间。")
+
+    def _snapshot_mask(self) -> QLabel:
+        """Freeze the current look over the window while the UI is rebuilt."""
+        mask = QLabel(self)
+        mask.setPixmap(self.grab())
+        mask.setGeometry(self.rect())
+        mask.show()
+        mask.raise_()
+        return mask
+
+    def _apply_style_to_ui(self) -> None:
         self.voice_player.stop()
         self.voices = VoiceBank()
         self._recent_quotes.clear()
@@ -1047,7 +1081,53 @@ class MainWindow(QMainWindow):
         theme.set_mode(theme.MODE)
         theme.apply_theme(QApplication.instance())
         self._rebuild_for_theme()
-        self.chat_page.input.setPlainText(self._chat_drafts.get(key, ""))
+
+    def _switch_style(self, key):
+        if key not in styles.packs or styles.current["key"] == key:
+            return
+        if self.chat_page._busy:
+            NoticeDialog.show_message(self, "切换风格", "请等这条回复完成后再切换，以免消息进入其他对话。")
+            return
+        origin = styles.current["key"]
+        target_name = styles.packs[key]["name"]
+        self._chat_drafts[origin] = self.chat_page.input.toPlainText()
+        t0 = time.perf_counter()
+        mask = self._snapshot_mask()
+        try:
+            self.store.save_style_preferences()
+            self.store.load_style(key)
+            try:
+                self._apply_style_to_ui()
+            except Exception:
+                # Put the user back on the theme that was working a moment ago.
+                log.exception("切换到风格包 %s 失败，已回到 %s", key, origin)
+                self.store.load_style(origin)
+                try:
+                    self._apply_style_to_ui()
+                except Exception:
+                    log.exception("回到风格包 %s 时重建界面也失败了", origin)
+                self.store.save()
+                self.chat_page.input.setPlainText(self._chat_drafts.get(origin, ""))
+                NoticeDialog.show_message(self, "切换风格", f"切换到「{target_name}」时出了点问题，已回到当前风格。")
+                return
+            self.store.save()
+            self.chat_page.input.setPlainText(self._chat_drafts.get(key, ""))
+            self._show_pack_welcome(key)
+        finally:
+            mask.deleteLater()
+            elapsed = time.perf_counter() - t0
+            if elapsed > SWITCH_BUDGET:
+                log.warning("切换到风格包 %s 耗时 %.0f ms（预算 %.1f s）", key, elapsed * 1000, SWITCH_BUDGET)
+
+    def _show_pack_welcome(self, key: str) -> None:
+        """First visit to a theme: greet with the pack's own welcome line."""
+        if not self.store.mark_visited(key):
+            return
+        name = self._character_meta["name"]
+        from .characters import companion
+
+        self.stage.set_quote({"speaker": name, "text": styles.current["welcome"], "tags": ["default"]},
+                             str(companion(name)["path"]))
 
     def _toggle_appearance(self) -> None:
         self._set_appearance("light" if not theme.is_light() else "dark")

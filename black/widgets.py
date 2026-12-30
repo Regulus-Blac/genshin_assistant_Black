@@ -785,18 +785,13 @@ class TitleBar(QWidget):
         lay.addStretch(1)
 
         self.style_btn = QToolButton()
-        self.style_btn.setText("风格 · " + styles.current["name"][:8])
         self.style_btn.setCursor(Qt.PointingHandCursor)
         self.style_btn.setStyleSheet(
             f"QToolButton {{ color: {theme.GOLD}; padding: 5px 10px; border-radius: 8px; "
             f"border: 1px solid {theme.GOLD_DARK}; font-size: 11px; }}"
             f"QToolButton:hover {{ background: {theme.PANEL2}; }}"
         )
-        others = [p["name"] for p in styles.packs.values() if p is not styles.current]
-        hint = "切换到" + others[0] if len(others) == 1 else "选择风格包"
-        if styles.invalid:
-            hint += "\n以下资源包未载入，请检查文件或目录名称\n" + "、".join(styles.invalid)
-        self.style_btn.setToolTip(hint)
+        self.refresh_style_button()
         lay.addWidget(self.style_btn)
 
         self.pin_btn = IconButton("pin", "窗口置顶", size=16, button_size=32, color=theme.MUTED)
@@ -811,6 +806,18 @@ class TitleBar(QWidget):
         self.close_btn.clicked.connect(self.close_clicked)
         for b in (self.pin_btn, self.min_btn, self.max_btn, self.close_btn):
             lay.addWidget(b)
+
+    def refresh_style_button(self) -> None:
+        """Show the active theme's name; list packs that failed to load first."""
+        self.style_btn.setText("风格 · " + styles.current["name"][:8])
+        others = [p for p in styles.packs.values() if p is not styles.current]
+        if styles.invalid:
+            hint = "以下风格包未载入，请检查文件或目录名称\n" + "、".join(styles.invalid)
+        elif not others:
+            hint = "未发现其他风格包"
+        else:
+            hint = "切换到" + others[0]["name"] if len(others) == 1 else "选择风格包"
+        self.style_btn.setToolTip(hint)
 
     def _on_pin(self, checked: bool) -> None:
         self._pin = checked

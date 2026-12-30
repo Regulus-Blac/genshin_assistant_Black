@@ -13,15 +13,18 @@ from pathlib import Path
 from .collection import add_looks
 from . import styles
 from .paths import DATA_DIR, IMAGES
+from .theme_library import DEFAULT, extra_dir
 from copy import deepcopy
 
 DEFAULT_CHARACTER_ID = styles.base["default"]
 DEFAULT_LOOK_ID = "window"
+_PICTURE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
 
 # Extra artwork the user collected themselves (pixiv / 米游社 / own files).
 # Kept outside the repo in data/art_extra so no third-party art is shipped.
-EXTRA_MANIFEST = DATA_DIR / "art_extra" / "manifest.json"
-_extra_cache: dict = {"mtime": -1.0, "data": {}}
+# Each pack reads its own folder; the constant below is the default pack's.
+EXTRA_MANIFEST = extra_dir(DEFAULT) / "manifest.json"
+_extra_cache: dict = {}
 _show_extras = True
 
 
@@ -35,61 +38,113 @@ def show_extras() -> bool:
     return _show_extras
 
 
-def extra_looks() -> dict[str, list[dict]]:
-    """Read data/art_extra/manifest.json, cached by modification time."""
-    if not _show_extras or styles.current is not styles.base:
-        return {}
+def _orientation(art: Path) -> str:
     try:
-        mtime = EXTRA_MANIFEST.stat().st_mtime
-    except OSError:
-        return {}
-    if _extra_cache["mtime"] == mtime:
-        return _extra_cache["data"]
-    data: dict[str, list[dict]] = {}
-    try:
-        raw = json.loads(EXTRA_MANIFEST.read_text(encoding="utf-8"))
+        from PIL import Image
+
+        with Image.open(art) as img:
+            return "portrait" if img.width <= img.height else "landscape"
     except Exception:
-        raw = {}
-    if isinstance(raw, dict):
-        for cid, looks in raw.items():
-            clean = []
-            if not isinstance(looks, list):
+        return "portrait"
+
+
+def _loose_looks(key: str, root: Path, data: dict) -> None:
+    """Pictures dropped into ``art_extra/<角色>/`` without a manifest entry.
+
+    The folder name is matched against character ids first, then names, so
+    both ``art_extra/jean/`` and ``art_extra/琴/`` work.
+    """
+    if not root.is_dir():
+        return
+    people = styles.current["characters"]
+    by_id = {c["id"]: c for c in people}
+    by_name = {c["name"]: c for c in people}
+    for folder in sorted(root.iterdir()):
+        if not folder.is_dir():
+            continue
+        person = by_id.get(folder.name) or by_name.get(folder.name)
+        if person is None:
+            continue
+        cid = str(person["id"])
+        listed = data.setdefault(cid, [])
+        seen = {str(Path(str(look["art"])).resolve()) for look in listed}
+        for art in sorted(folder.iterdir()):
+            if art.suffix.lower() not in _PICTURE_SUFFIXES or not art.is_file():
                 continue
-            for look in looks:
-                if not isinstance(look, dict):
+            resolved = str(art.resolve())
+            if resolved in seen:
+                continue
+            seen.add(resolved)
+            listed.append({"id": "drop-" + art.stem, "label": "素材文件夹", "orientation": _orientation(art),
+                           "art": str(art), "thumb": str(art), "source": "local", "credit": ""})
+
+
+def extra_looks(key: str | None = None) -> dict[str, list[dict]]:
+    """Read ``<pack>/art_extra/manifest.json`` plus loose pictures, cached by mtime."""
+    if not _show_extras:
+        return {}
+    key = key or styles.current["key"]
+    root = extra_dir(key)
+    manifest = root / "manifest.json"
+    try:
+        mtime = manifest.stat().st_mtime
+    except OSError:
+        mtime = -1.0
+    # Any picture added/removed in the folder changes its mtime too.
+    try:
+        folders = [folder for folder in root.iterdir() if folder.is_dir()]
+        mtime = max([mtime, *(folder.stat().st_mtime for folder in folders)])
+    except OSError:
+        pass
+    cached = _extra_cache.get(key)
+    if cached and cached["mtime"] == mtime:
+        return cached["data"]
+    data: dict[str, list[dict]] = {}
+    if mtime >= 0:
+        try:
+            raw = json.loads(manifest.read_text(encoding="utf-8"))
+        except Exception:
+            raw = {}
+        if isinstance(raw, dict):
+            for cid, looks in raw.items():
+                clean = []
+                if not isinstance(looks, list):
                     continue
-                art = Path(str(look.get("art", "")))
-                if not art.is_absolute():
-                    # Relative entries are resolved next to manifest.json, so a
-                    # user can write "jean/px123.jpg" and move the folder freely.
-                    art = EXTRA_MANIFEST.parent / art
-                if not art.is_file():
-                    continue
-                thumb = Path(str(look.get("thumb") or art))
-                if not thumb.is_absolute():
-                    thumb = EXTRA_MANIFEST.parent / thumb
-                clean.append(
-                    {
-                        "id": str(look.get("id") or art.stem),
-                        "label": str(look.get("label") or "收藏"),
-                        "orientation": str(look.get("orientation") or "portrait"),
-                        "art": str(art),
-                        "thumb": str(thumb if thumb.is_file() else art),
-                        "source": str(look.get("source") or "local"),
-                        "credit": str(look.get("credit") or ""),
-                    }
-                )
-            if clean:
-                data[str(cid)] = clean
-    _extra_cache["mtime"] = mtime
-    _extra_cache["data"] = data
+                for look in looks:
+                    if not isinstance(look, dict):
+                        continue
+                    art = Path(str(look.get("art", "")))
+                    if not art.is_absolute():
+                        # Relative entries are resolved next to manifest.json, so a
+                        # user can write "jean/px123.jpg" and move the folder freely.
+                        art = manifest.parent / art
+                    if not art.is_file():
+                        continue
+                    thumb = Path(str(look.get("thumb") or art))
+                    if not thumb.is_absolute():
+                        thumb = manifest.parent / thumb
+                    clean.append(
+                        {
+                            "id": str(look.get("id") or art.stem),
+                            "label": str(look.get("label") or "收藏"),
+                            "orientation": str(look.get("orientation") or "portrait"),
+                            "art": str(art),
+                            "thumb": str(thumb if thumb.is_file() else art),
+                            "source": str(look.get("source") or "local"),
+                            "credit": str(look.get("credit") or ""),
+                        }
+                    )
+                if clean:
+                    data[str(cid)] = clean
+    _loose_looks(key, root, data)
+    _extra_cache[key] = {"mtime": mtime, "data": data}
     return data
+
 
 @lru_cache(maxsize=1)
 def _manifest() -> dict:
     characters = deepcopy(styles.current["characters"])
-    if styles.current is styles.base:
-        add_looks(characters)
+    add_looks(characters, styles.current["key"])
     return {"characters": characters}
 
 

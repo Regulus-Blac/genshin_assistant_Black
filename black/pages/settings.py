@@ -26,7 +26,7 @@ from PyQt5.QtWidgets import (
 from .. import ai, styles, theme
 from ..dialogs import GenshinDialog
 from ..paths import MUSIC
-from ..voices import VOICE_DIR, VoiceBank
+from ..voices import VoiceBank, voice_root
 from ..whispers import RANDOM_CHOICE, WHISPER_AVATARS, get_whisper_avatar
 from ..widgets import ToggleSwitch
 
@@ -214,7 +214,8 @@ class SettingsDialog(GenshinDialog):
         voice_row.addWidget(voice_open)
         self.voice_toggle = ToggleSwitch(bool(self.store.settings.get("voice_enabled", True)))
         s.addWidget(self._label("角色语音"), 6, 0)
-        s.addWidget(self._with_desc(self.voice_toggle, "把录音放进 data/voice/角色名/ 可以覆盖风格包里的语音。"), 6, 1)
+        voice_hint = "data/voice/" if styles.current is styles.base else f"data/library/{styles.current['key']}/voice/"
+        s.addWidget(self._with_desc(self.voice_toggle, f"把录音放进 {voice_hint}角色名/ 可以为当前主题的角色补充语音。"), 6, 1)
         s.addLayout(voice_row, 7, 1)
         self.voice_loose = ToggleSwitch(bool(self.store.settings.get("voice_loose", True)))
         s.addWidget(self._label("宽松匹配"), 8, 0)
@@ -636,8 +637,9 @@ class SettingsDialog(GenshinDialog):
             self.test_status.setStyleSheet(f"font-size: 9px; color: {theme.ROSE};")
 
     def _open_voice_folder(self) -> None:
-        VOICE_DIR.mkdir(parents=True, exist_ok=True)
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(VOICE_DIR)))
+        folder = voice_root()
+        folder.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
     def _on_volume_changed(self, value: int) -> None:
         self.volume_value.setText(f"{value}%")

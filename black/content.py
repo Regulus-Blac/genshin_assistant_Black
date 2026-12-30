@@ -26,21 +26,27 @@ TAG_LABELS = {
 
 
 def load_collection():
-    from .collection import LIBRARY, library
+    from .collection import library
+    from .theme_library import index_path
 
     refresh_profiles()
     dialogue = styles.current["dialogues"]
     SPEAKERS.clear()
     SPEAKERS.update({name: dict(meta) for name, meta in dialogue["speakers"].items()})
     QUOTES[:] = dialogue["quotes"]
-    if styles.current is not styles.base:
-        return
+    # Lines and portraits the user collected for the active theme.
+    key = styles.current["key"]
+    root = index_path(key).parent
     seen = {(q["speaker"], q["text"]) for q in QUOTES}
-    for name, person in library().items():
+    for name, person in library(key).items():
+        if not isinstance(person, dict) or not isinstance(person.get("items"), dict):
+            continue
         meta = SPEAKERS.setdefault(name, {"title": nickname(name, "新伙伴"), "color": "#d9bc7d"})
-        for key, item in person["items"].items():
-            if item["kind"] == "立绘":
-                meta.setdefault("avatar", str(LIBRARY / (key + "-small.png")))
+        for item_id, item in person["items"].items():
+            if not isinstance(item, dict):
+                continue
+            if item.get("kind") == "立绘":
+                meta.setdefault("avatar", str(root / (item_id + "-small.png")))
             elif item.get("text") and (name, item["text"]) not in seen:
                 seen.add((name, item["text"]))
                 QUOTES.append(dict(speaker=name, text=item["text"], tags=["default", "focus"], collected=True))

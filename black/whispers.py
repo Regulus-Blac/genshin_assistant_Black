@@ -7,6 +7,7 @@ change with the selected face instead of always being Paimon's.
 from __future__ import annotations
 
 import random
+from pathlib import Path
 
 from . import content, styles
 from .paths import AVATARS, avatar_path
@@ -22,7 +23,9 @@ def _build() -> list[dict]:
             continue
         meta = content.SPEAKERS.get(speaker, {})
         filename = str(meta.get("avatar", "black.png"))
-        path = avatar_path(filename)
+        # Avatars of a non-default pack and of collected characters are
+        # absolute paths; the bundled ones are looked up in assets/avatars.
+        path = Path(filename) if Path(filename).is_absolute() else avatar_path(filename)
         if not path.exists():
             continue
         role = str(meta.get("title", "同行伙伴"))

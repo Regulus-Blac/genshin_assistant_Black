@@ -36,6 +36,11 @@ LEGACY_CUSTOM_AUDIO = DATA_DIR / "sounds"
 CONFIG_PATH = DATA_DIR / "black.json"
 CHAT_PATH = DATA_DIR / "chat.json"
 
+# Style packs dropped by the user (one folder per pack) and the per-pack
+# storage for material collected inside each theme, see theme_library.py.
+USER_PACKS = DATA_DIR / "styles"
+LIBRARY_ROOT = DATA_DIR / "library"
+
 
 def ensure_dirs() -> None:
     for d in (DATA_DIR, JOURNAL_DIR, CACHE_DIR, CACHE_DIR / "music"):

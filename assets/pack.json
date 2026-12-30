@@ -169,6 +169,10 @@
       "#fbf6ed": "PANEL"
     }
   },
+  "sources": {
+    "auto": ["genshin"],
+    "manual": ["mys", "voice_csv", "pixiv", "bilibili", "local"]
+  },
   "pet": "摸摸头",
   "pet_icon": "cat",
   "study": "今日的每一分钟，都会成为旅途的一部分。",

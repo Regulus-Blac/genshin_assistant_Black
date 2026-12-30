@@ -5,6 +5,7 @@ import re
 from urllib.parse import quote
 
 from . import resources as res
+from .theme_library import DEFAULT
 
 CATALOG = "https://gi.yatta.moe/api/v2/chs/avatar"
 WIKI = "https://wiki.biligame.com/ys/"
@@ -70,14 +71,15 @@ def spoken_lines(name):
     return (selected + [r for r in choices.values() if r not in selected])[:3]
 
 
-def collect(entry):
+def collect(entry, key=DEFAULT):
+    """Fetch the wish art, Chinese voice lines and quotes of one Genshin character."""
     name = entry["name"]
     pronoun = "他" if entry["bodyType"] in ("BOY", "MALE") else "她"
     added, errors = 0, []
 
     def save(kind, rows):
         nonlocal added
-        count, failed = res.save_batch(name, pronoun, kind, rows)
+        count, failed = res.save_batch(key, name, pronoun, kind, rows)
         added += count
         errors.extend(failed)
 
@@ -99,3 +101,8 @@ def collect(entry):
     except Exception as exc:
         errors.append(str(exc))
     return added, errors
+
+# The Genshin catalog is the default theme's one-click source.  Look the
+# functions up at call time so tools can patch them.
+res.register_source(res.SourceSpec("genshin", "原神图鉴", (), "", None,
+                                   catalog=lambda key: catalog(), collect=lambda entry, key: collect(entry, key)))
